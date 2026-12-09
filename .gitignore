@@ -1,0 +1,50 @@
+# 运行数据（本地结果与可连通列表）
+data/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# Android 构建中间产物与依赖
+android/build/
+android/_dl/
+android/_core/
+android/jni/
+android/libs/*.jar
+dist/*.apk
+dist/*.idsig
+
+# 系统
+Thumbs.db
+.DS_Store
+
+# 上游二进制与产物
+cfst.exe
+result.csv
+cfst_3proxy.bat
+cfst_hosts.bat
+使用+错误+反馈说明.txt
+ipv6.txt
+
+# 签名密钥与本地私有构建配置（本地保存，勿外传）
+android/keystore/
+android/local_profile.json
+
+# 本地工程留档文档（仅留档本地，不推送公开仓库）
+docs/LOCAL_ENGINEERING.md
+
+# 调试截图产物
+dist/*.png
+dist/*.xml
+
+# 日志导出私钥（只保存在本机，勿提交）
+keys/*.pem
+
+# 订阅明文/Base64 导出文件（含节点凭据，严禁提交）
+sub*.txt
+
+# 本地调试产物
+build/
+tmp/
+khan-node/build/

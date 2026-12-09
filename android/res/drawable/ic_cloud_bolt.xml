@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 白色云朵（收在 66dp 安全区内，避免自适应图标被放大裁切） -->
+    <path
+        android:pathData="M38,69 C32,69 28,64 28,58 C28,52 32,48 38,47.5 C40,40 47,36 54.5,38.5 C60,34 69,36.5 72,43 C78,44 82,49 81.5,55.5 C81,63 76,69 69,69 Z"
+        android:fillColor="#FFFFFCF4" />
+    <!-- 黄色闪电 -->
+    <path
+        android:pathData="M57,45 L46,63.5 L52.5,63.5 L49.5,76 L63,56 L56,56 L59.5,45 Z"
+        android:fillColor="#FFFFC13A" />
+</vector>

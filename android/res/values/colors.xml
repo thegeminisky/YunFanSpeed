@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#FFF6F2E8</color>
+    <color name="paper_card">#FFFFFDF8</color>
+    <color name="ink">#FF1C1A16</color>
+    <color name="seal">#FFB0372B</color>
+    <color name="line">#FFE2DAC8</color>
+</resources>
