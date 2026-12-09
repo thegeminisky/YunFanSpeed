@@ -441,7 +441,7 @@ object ProxyStore {
                 connectTimeout = if (viaNode) 10_000 else 6_000
                 readTimeout = 15_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "YunFan/2.1.3")
+                setRequestProperty("User-Agent", "YunFan/2.1.4")
                 setRequestProperty("Accept", "*/*")
                 setRequestProperty("x-hwid", DeviceId.hwid(ctx))
                 setRequestProperty("x-device-os", DeviceId.osName())

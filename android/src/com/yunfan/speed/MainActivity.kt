@@ -132,9 +132,9 @@ class MainActivity : Activity() {
 
         col.addView(Views.space(this, 4f))
 
-        // 状态卡：左侧状态+节点名+协议标签，右侧更新提醒/进度或到期倒计时严格垂直居中于整个卡片
+        // 状态卡：上方左侧状态+节点名、右侧更新提醒/进度或到期倒计时严格对齐；下方通栏展示节点标签，永不与右侧按钮重叠裁切
         statusCard = Views.card(this, padH = 16f, padV = 13f, cornerDp = 18f, topMarginDp = 4f)
-        val body = LinearLayout(this).apply {
+        val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
@@ -170,7 +170,7 @@ class MainActivity : Activity() {
         }
         srow.addView(statusText)
         left.addView(srow)
-        left.addView(Views.space(this, 5f))
+        left.addView(Views.space(this, 4f))
 
         cardRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -182,28 +182,14 @@ class MainActivity : Activity() {
         }
         cardRow.addView(nodeName, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         left.addView(cardRow)
-
-        val chipScroll = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        cardChips = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, Ink.dp(this@MainActivity, 6f), 0, 0)
-        }
-        chipScroll.addView(cardChips)
-        left.addView(chipScroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        body.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        topRow.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         noticeSlot = FrameLayout(this)
         noticeBtn = NoticeButton(this).apply {
             setOnClickListener { runUpdateFlow() }
         }
         noticeSlot.addView(noticeBtn, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Ink.dp(this, 40f), Gravity.CENTER
+            ViewGroup.LayoutParams.MATCH_PARENT, Ink.dp(this, 38f), Gravity.CENTER
         ))
         expireText = TextView(this).apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Ink.T_AUX)
@@ -217,15 +203,29 @@ class MainActivity : Activity() {
             background = Ink.roundRect(this@MainActivity, Ink.PAPER_SUB, 13f, Ink.LINE, 0.85f)
         }
         noticeSlot.addView(expireText, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Ink.dp(this, 40f), Gravity.CENTER
+            ViewGroup.LayoutParams.MATCH_PARENT, Ink.dp(this, 38f), Gravity.CENTER
         ))
-        body.addView(noticeSlot, LinearLayout.LayoutParams(
-            Ink.dp(this, 130f), ViewGroup.LayoutParams.WRAP_CONTENT
+        topRow.addView(noticeSlot, LinearLayout.LayoutParams(
+            Ink.dp(this, 128f), ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            leftMargin = Ink.dp(this@MainActivity, 8f)
+            leftMargin = Ink.dp(this@MainActivity, 10f)
             gravity = Gravity.CENTER_VERTICAL
         })
-        statusCard.addView(body)
+        statusCard.addView(topRow)
+
+        val chipScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        cardChips = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Ink.dp(this@MainActivity, 9f), 0, 0)
+        }
+        chipScroll.addView(cardChips)
+        statusCard.addView(chipScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         col.addView(statusCard)
 
         // 连接主按钮

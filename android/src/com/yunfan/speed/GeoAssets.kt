@@ -117,7 +117,7 @@ object GeoAssets {
                         instanceFollowRedirects = false
                         connectTimeout = 4000
                         readTimeout = 5000
-                        setRequestProperty("User-Agent", "YunFan/2.1.3")
+                        setRequestProperty("User-Agent", "YunFan/2.1.4")
                     }
                     val code = conn.responseCode
                     val loc = conn.getHeaderField("Location").orEmpty()
@@ -139,7 +139,7 @@ object GeoAssets {
                     val conn = LocalProxy.open(ctx, api, viaNode).apply {
                         connectTimeout = 4500
                         readTimeout = 6000
-                        setRequestProperty("User-Agent", "YunFan/2.1.3")
+                        setRequestProperty("User-Agent", "YunFan/2.1.4")
                         setRequestProperty("Accept", "application/vnd.github+json")
                     }
                     if (conn.responseCode !in 200..299) {
@@ -171,7 +171,7 @@ object GeoAssets {
                 instanceFollowRedirects = false
                 connectTimeout = connectMs
                 readTimeout = readMs
-                setRequestProperty("User-Agent", "YunFan/2.1.3")
+                setRequestProperty("User-Agent", "YunFan/2.1.4")
                 setRequestProperty("Accept-Encoding", "identity")
             }
             val code = conn.responseCode
