@@ -38,8 +38,8 @@ BUILD = ROOT / "build"
 OUT = ROOT.parent / "dist"
 
 PKG_PATH = ("com", "yunfan", "speed")
-VERSION_CODE = "17"
-VERSION_NAME = "2.1.1"
+VERSION_CODE = "18"
+VERSION_NAME = "2.1.2"
 APK_NAME = f"YunFanSpeed-{VERSION_NAME}.apk"
 
 # 匿名签名证书与本地密钥口令（均在 android/keystore/ 下 gitignore，绝不硬编码入源码）
@@ -206,6 +206,7 @@ def main():
     kept_components = [
         "YunFanApp", "MainActivity", "SpeedTestActivity", "ResultActivity",
         "QrActivity", "AppListActivity", "PrefsActivity", "YunFanVpnService",
+        "CaptureProvider",
     ]
     rules.write_text(
         "-dontwarn **\n"

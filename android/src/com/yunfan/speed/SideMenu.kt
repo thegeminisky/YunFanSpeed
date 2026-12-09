@@ -114,7 +114,7 @@ class SideMenu(private val act: Activity, private val current: String) {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = Ink.dp(act, 14f) })
 
-        item(panel, "扫码添加订阅", KEY_QR) { go(KEY_QR, QrActivity::class.java) }
+        item(panel, "添加订阅", KEY_QR) { go(KEY_QR, QrActivity::class.java) }
         item(panel, "首页", KEY_MAIN) { go(KEY_MAIN, MainActivity::class.java) }
         item(panel, "CF优选IP", KEY_SPEED) { go(KEY_SPEED, SpeedTestActivity::class.java) }
         item(panel, "分应用代理", KEY_APPS) { go(KEY_APPS, AppListActivity::class.java) }

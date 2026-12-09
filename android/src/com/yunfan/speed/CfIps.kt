@@ -38,7 +38,7 @@ object CfIps {
             val conn = LocalProxy.open(ctx, URL, viaNode).apply {
                 connectTimeout = 5000
                 readTimeout = 8000
-                setRequestProperty("User-Agent", "YunFan/2.1.1")
+                setRequestProperty("User-Agent", "YunFan/2.1.2")
             }
             if (conn.responseCode !in 200..299) return false to "HTTP ${conn.responseCode}"
             val text = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }

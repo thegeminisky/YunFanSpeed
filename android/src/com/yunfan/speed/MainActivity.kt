@@ -409,7 +409,7 @@ class MainActivity : Activity() {
             val emptyCard = Views.card(this, padH = 18f, padV = 18f, cornerDp = 16f, topMarginDp = 4f)
             emptyCard.addView(Views.text(this, "还没有订阅节点", Ink.T_ROW, Ink.INK, Ink.serifBold))
             emptyCard.addView(Views.space(this, 4f))
-            emptyCard.addView(Views.text(this, "点左上角三横杠 →「扫码添加订阅」导入节点", Ink.T_AUX, Ink.INK3, Ink.serif))
+            emptyCard.addView(Views.text(this, "点左上角三横杠 →「添加订阅」导入节点", Ink.T_AUX, Ink.INK3, Ink.serif))
             listBox.addView(emptyCard)
             return
         }
@@ -552,7 +552,7 @@ class MainActivity : Activity() {
         if (latencyRunning) return
         val nodes = ProxyStore.nodes(this).map { ProxyStore.applyOverride(this, it) }
         if (nodes.isEmpty()) {
-            toast("先扫码添加订阅")
+            toast("先添加订阅")
             return
         }
         latencyRunning = true
@@ -586,7 +586,7 @@ class MainActivity : Activity() {
             return
         }
         if (ProxyStore.nodes(this).isEmpty()) {
-            toast("先扫码添加订阅")
+            toast("先添加订阅")
             startActivity(Intent(this, QrActivity::class.java))
             NavTransition.open(this)
             return

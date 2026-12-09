@@ -4,7 +4,7 @@
 
 **集 Cloudflare 优选 IP 与轻量化代理连接于一体的极简工具**
 
-[![Version](https://img.shields.io/badge/Version-v2.1.1-B0372B?style=flat-square)](https://github.com/thegeminisky/YunFanSpeed/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v2.1.2-B0372B?style=flat-square)](https://github.com/thegeminisky/YunFanSpeed/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(arm64)-2E7D5B?style=flat-square)](#手机端云帆-app)
 [![APK Size](https://img.shields.io/badge/APK%20Size-~11.6%20MB-1C1A16?style=flat-square)](#核心优势)
 [![Core](https://img.shields.io/badge/Core-Xray--core%20%7C%20VLESS%20%26%20Hysteria%202-5B4B8A?style=flat-square)](#核心优势)
@@ -47,8 +47,8 @@
 - **开箱离线智能分流**：随包内置精简大陆与局域网分流规则（`geoip` / `geosite`），首次安装无需先翻墙下载规则即可默认实现「绕过局域网及大陆」智能分流，亦支持全局代理与自定义规则。
 - **零打扰、零常驻**：没有开机自启、没有后台保活、没有广告与统计上报，仅在按 7 天周期更新资源或已连接节点满 7 天时自动经安全通道核验新版本。
 
-### 3. 扫码 / 相册极速导入，原生支持 HWID
-- **对准即扫，也支持相册选图**：支持相机实时扫码与从系统相册直接选取二维码图片（Android 13+ 使用免权限系统选择器，并针对「手机拍电脑屏幕」产生的摩尔纹做了专门滤波优化，拍屏二维码也能轻松秒解）。
+### 3. 零权限拍照 / 相册极速导入，原生支持 HWID
+- **拍照识别 + 相册选图，全程零隐私权限**：通过系统相机（`ACTION_IMAGE_CAPTURE` 临时缓存回传，识别后立即销毁）与系统相册选择器（Android 13+ 免权限）导入订阅二维码，无需声明相机或存储权限；内置多尺度双线性滤波，手机拍电脑屏幕产生的摩尔纹二维码也能轻松秒解。
 - **原生兼容 HWID 设备校验**：自动携带标准 `x-hwid` / `x-device-os` / `x-ver-os` / `x-device-model` 请求头，完美支持强制开启 HWID 校验的 Remnawave / Happ 等现代订阅面板；标识全程静默派生，不对界面暴露。
 - **连接策略改动即时生效**：切换节点、调整路由模式/域名策略/自定义规则、修改分应用代理勾选，或完成/撤销 CF 优选后，若当前已开启连接将自动平滑重连应用最新策略。
 
@@ -63,7 +63,7 @@
 | **强制加密传输** | 全局禁用明文 HTTP（`usesCleartextTraffic=false`），订阅拉取强制仅接受 `https://` 链接；代理链路全面支持后量子加密（VLESS `mlkem768x25519plus`、REALITY `mldsa65Verify`、TLS 1.3 `X25519MLKEM768`）与 ECH（`echConfigList`），并支持证书固定（`pcs`/`pinSHA256`）与主机名校验（`vcn`） |
 | **严格证书校验** | 所有 HTTPS 探测与下载均强制执行系统 CA 证书链与主机名校验，杜绝中间人劫持 |
 | **隐私安全 HWID** | 基于应用签名作用域 `ANDROID_ID` 与出厂静态硬件构建信息（`manufacturer/model/brand/device/product/board/hardware`）做双重加盐 SHA-256 派生并格式化为 UUID，零额外权限、绝不读取 IMEI / MAC；仅向您的 HTTPS 订阅地址发送，不在界面展示、绝不写入日志或发送至第三方 |
-| **最小化权限** | 运行时仅在扫码页请求相机权限（相册选图与日志导出均免存储权限），不声明通知、存储或全量软件包读取权限 |
+| **最小化权限（0 隐私敏感权限）** | 不声明相机、存储、相册、通知或全量软件包读取权限；拍照识别委托系统相机临时回传，相册选图与日志导出均经系统选择器完成，仅保留 VPN 运行必需的 4 项常规网络/前台服务权限 |
 | **防日志泄露** | 运行日志仅保存在应用私有目录，绝不向系统全局 `logcat` 输出订阅链接、设备标识或节点地址 |
 | **端到端加密导出** | 诊断日志与测速记录采用 **ML-KEM-768 (FIPS 203) + X25519 混合后量子封装 + AES-256-GCM (AAD)** 加密导出（`YFLOG2` `.yflog`），仅本地私钥持有者可解密 |
 | **本地代理隔离** | 按需临时代理仅监听 `127.0.0.1` 随机端口，路由白名单仅放行更新域名，更新结束自动断开 |
@@ -72,8 +72,8 @@
 
 ## 快速上手（手机端）
 
-1. **安装应用**：下载并安装 `YunFanSpeed-2.1.1.apk`（支持 Android 8.0 及以上 arm64 机型）。
-2. **导入订阅**：点击左上角三横杠打开抽屉 → **扫码添加订阅**，直接扫描订阅二维码或点击底部「从相册选取二维码」。
+1. **安装应用**：下载并安装 `YunFanSpeed-2.1.2.apk`（支持 Android 8.0 及以上 arm64 机型）。
+2. **导入订阅**：点击左上角三横杠打开抽屉 → **添加订阅**，点击「拍照识别二维码」调用系统相机拍摄或点击「从相册选取二维码」。
 3. **优选并连接**：回到首页，点击节点栏的 **CF 优选** 等待十余秒完成优化，随后点击中央朱砂印章 **启动连接** 即可畅享高速网络。
 
 > **实用小贴士**
@@ -103,7 +103,7 @@
 ```text
 YunFanSpeed/
 ├─ android/                 # Android 客户端源码（Kotlin，零第三方 UI 框架，支持离线构建）
-│  ├─ src/com/yunfan/speed/ # 代理内核调度、CF 优选策略、HWID 订阅、扫码与宣纸 UI
+│  ├─ src/com/yunfan/speed/ # 代理内核调度、CF 优选策略、HWID 订阅、二维码导入与宣纸 UI
 │  ├─ assets/               # 随包精简离线分流规则与优选种子
 │  ├─ res/                  # 应用图标、主题配色与基础资源
 │  ├─ build.py              # 离线构建脚本（aapt2 → kotlinc → R8 → 极限压缩 → v2+v3 签名）
