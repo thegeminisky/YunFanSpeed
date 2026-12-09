@@ -4,7 +4,7 @@
 
 **集 Cloudflare 优选 IP 与轻量化代理连接于一体的极简工具**
 
-[![Version](https://img.shields.io/badge/Version-v2.1.4-B0372B?style=flat-square)](https://github.com/thegeminisky/YunFanSpeed/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v2.1.5-B0372B?style=flat-square)](https://github.com/thegeminisky/YunFanSpeed/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(arm64)-2E7D5B?style=flat-square)](#手机端云帆-app)
 [![APK Size](https://img.shields.io/badge/APK%20Size-~11.6%20MB-1C1A16?style=flat-square)](#核心优势)
 [![Core](https://img.shields.io/badge/Core-Xray--core%20%7C%20VLESS%20%26%20Hysteria%202-5B4B8A?style=flat-square)](#核心优势)
@@ -72,7 +72,7 @@
 
 ## 快速上手（手机端）
 
-1. **安装应用**：下载并安装 `YunFanSpeed-2.1.4.apk`（支持 Android 8.0 及以上 arm64 机型）。
+1. **安装应用**：下载并安装 `YunFanSpeed-2.1.5.apk`（支持 Android 8.0 及以上 arm64 机型）。
 2. **导入订阅**：点击左上角三横杠打开抽屉 → **添加订阅**，点击「拍照识别二维码」调用系统相机拍摄或点击「从相册选取二维码」。
 3. **优选并连接**：回到首页，点击节点栏的 **CF 优选** 等待十余秒完成优化，随后点击中央朱砂印章 **启动连接** 即可畅享高速网络。
 

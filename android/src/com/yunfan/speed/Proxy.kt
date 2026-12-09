@@ -441,7 +441,7 @@ object ProxyStore {
                 connectTimeout = if (viaNode) 10_000 else 6_000
                 readTimeout = 15_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "YunFan/2.1.4")
+                setRequestProperty("User-Agent", "YunFan/2.1.5")
                 setRequestProperty("Accept", "*/*")
                 setRequestProperty("x-hwid", DeviceId.hwid(ctx))
                 setRequestProperty("x-device-os", DeviceId.osName())
@@ -462,6 +462,7 @@ object ProxyStore {
             }
             val title = decodeProfileTitle(conn.getHeaderField("profile-title"))
             val site = conn.getHeaderField("profile-web-page-url")?.trim().orEmpty()
+                .ifBlank { conn.getHeaderField("support-url")?.trim().orEmpty() }
             val expire = parseExpire(conn, url)
             var input = conn.inputStream
             if (conn.contentEncoding?.contains("gzip") == true) input = GZIPInputStream(input)

@@ -3,6 +3,7 @@ package com.yunfan.speed
 import android.app.Activity
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -10,6 +11,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 /** 全站平级切页转场：柔和淡入淡出，与宣纸底色连贯过渡，避免原生突兀跳切。 */
 object NavTransition {
@@ -34,6 +36,7 @@ class SideMenu(private val act: Activity, private val current: String) {
         const val KEY_QR = "qr"
         const val KEY_SPEED = "speed"
         const val KEY_APPS = "apps"
+        const val KEY_NOTICE = "notice"
         const val KEY_PREFS = "prefs"
     }
 
@@ -118,6 +121,7 @@ class SideMenu(private val act: Activity, private val current: String) {
         item(panel, "首页", KEY_MAIN) { go(KEY_MAIN, MainActivity::class.java) }
         item(panel, "CF优选IP", KEY_SPEED) { go(KEY_SPEED, SpeedTestActivity::class.java) }
         item(panel, "分应用代理", KEY_APPS) { go(KEY_APPS, AppListActivity::class.java) }
+        item(panel, "服务通告", KEY_NOTICE, external = true) { openServiceNotice() }
         item(panel, "设置", KEY_PREFS) { go(KEY_PREFS, PrefsActivity::class.java) }
 
         panel.addView(View(act), LinearLayout.LayoutParams(1, 0, 1f))
@@ -148,7 +152,13 @@ class SideMenu(private val act: Activity, private val current: String) {
         return panel
     }
 
-    private fun item(parent: LinearLayout, label: String, key: String, action: () -> Unit) {
+    private fun item(
+        parent: LinearLayout,
+        label: String,
+        key: String,
+        external: Boolean = false,
+        action: () -> Unit
+    ) {
         val active = key == current
         val row = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -185,10 +195,30 @@ class SideMenu(private val act: Activity, private val current: String) {
             if (active) Ink.SEAL else Ink.INK,
             if (active) Ink.serifBold else Ink.serif, 0.03f
         ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (external) {
+            row.addView(Views.text(act, "↗", Ink.T_AUX, Ink.INK3, Ink.serif))
+        }
 
         parent.addView(row, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = Ink.dp(act, 4f) })
+    }
+
+    private fun openServiceNotice() {
+        toggle(false)
+        val url = ProxyStore.subSite(act).trim()
+        if (url.isBlank() || !url.startsWith("https://", true)) {
+            Toast.makeText(act, "当前订阅未提供服务通告网址", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            act.startActivity(i)
+        } catch (_: Throwable) {
+            Toast.makeText(act, "无法打开系统浏览器", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun go(key: String, cls: Class<*>) {

@@ -793,6 +793,20 @@ class NavIcon(ctx: Context, private val key: String, active: Boolean) : View(ctx
                 rect.set(m, m + cell + gap, m + cell, h - m); canvas.drawRoundRect(rect, r, r, p)
                 rect.set(m + cell + gap, m + cell + gap, w - m, h - m); canvas.drawRoundRect(rect, r, r, p)
             }
+            SideMenu.KEY_NOTICE -> {
+                // 极简通告铃铛
+                path.reset()
+                path.moveTo(w * 0.24f, h * 0.68f)
+                path.lineTo(w * 0.24f, h * 0.44f)
+                rect.set(w * 0.24f, h * 0.18f, w * 0.76f, h * 0.70f)
+                path.arcTo(rect, 180f, 180f, false)
+                path.lineTo(w * 0.76f, h * 0.68f)
+                path.lineTo(w - m, h * 0.76f)
+                path.lineTo(m, h * 0.76f)
+                path.close()
+                canvas.drawPath(path, p)
+                canvas.drawLine(w * 0.42f, h * 0.87f, w * 0.58f, h * 0.87f, p)
+            }
             else -> {
                 // 三条拨杆滑块
                 val ys = floatArrayOf(0.28f, 0.50f, 0.72f)
