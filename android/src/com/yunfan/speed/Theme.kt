@@ -364,14 +364,13 @@ object Views {
         }
     }
 
-    /** 延迟读数：统一以 ms 为单位、辅助字号、清朗绿色，靠右显示。 */
+    /** 延迟读数：统一以 ms 为单位、辅助字号、清朗绿色，靠右显示（按文本自然宽度排版，不占冗余固定宽）。 */
     fun ms(ctx: Context, value: Long?, testing: Boolean = false): TextView =
         TextView(ctx).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, Ink.T_AUX)
             typeface = Ink.monoBold
             includeFontPadding = false
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            minWidth = Ink.dp(ctx, 64f)
             maxLines = 1
             when {
                 testing -> {
@@ -388,6 +387,90 @@ object Views {
                 }
             }
         }
+
+    /** 轻量流式标签容器：单行优先，极端字号或窄屏下自动换行，不拦截父级点击事件。 */
+    class WrapRow(
+        ctx: Context,
+        private val hGapPx: Int,
+        private val vGapPx: Int
+    ) : ViewGroup(ctx) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val widthMode = MeasureSpec.getMode(widthMeasureSpec)
+            val maxW = if (widthMode == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE
+            else (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
+
+            var x = 0
+            var y = 0
+            var lineH = 0
+            var usedW = 0
+            val childWSpec = if (widthMode == MeasureSpec.UNSPECIFIED) {
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            } else {
+                MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST)
+            }
+            val childHSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child.visibility == View.GONE) continue
+                child.measure(childWSpec, childHSpec)
+                val cw = child.measuredWidth
+                val ch = child.measuredHeight
+                if (x > 0 && x + hGapPx + cw > maxW) {
+                    y += lineH + vGapPx
+                    x = 0
+                    lineH = 0
+                }
+                if (x > 0) x += hGapPx
+                x += cw
+                if (x > usedW) usedW = x
+                if (ch > lineH) lineH = ch
+            }
+            val totalW = if (widthMode == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec)
+            else (usedW + paddingLeft + paddingRight)
+            val totalH = y + lineH + paddingTop + paddingBottom
+            setMeasuredDimension(
+                resolveSize(totalW, widthMeasureSpec),
+                resolveSize(totalH, heightMeasureSpec)
+            )
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val maxW = (r - l - paddingLeft - paddingRight).coerceAtLeast(0)
+            var x = 0
+            var y = 0
+            var lineH = 0
+            val lineViews = ArrayList<View>()
+            fun flushLine() {
+                var cx = paddingLeft
+                for (v in lineViews) {
+                    val cw = v.measuredWidth
+                    val ch = v.measuredHeight
+                    val cy = paddingTop + y + (lineH - ch) / 2
+                    v.layout(cx, cy, cx + cw, cy + ch)
+                    cx += cw + hGapPx
+                }
+                lineViews.clear()
+            }
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child.visibility == View.GONE) continue
+                val cw = child.measuredWidth
+                val ch = child.measuredHeight
+                if (x > 0 && x + hGapPx + cw > maxW) {
+                    flushLine()
+                    y += lineH + vGapPx
+                    x = 0
+                    lineH = 0
+                }
+                if (x > 0) x += hGapPx
+                x += cw
+                if (ch > lineH) lineH = ch
+                lineViews.add(child)
+            }
+            if (lineViews.isNotEmpty()) flushLine()
+        }
+    }
 
     fun space(ctx: Context, dp: Float): View = View(ctx).apply {
         layoutParams = LinearLayout.LayoutParams(1, Ink.dp(ctx, dp))

@@ -456,6 +456,10 @@ class MainActivity : Activity() {
             ).apply { rightMargin = Ink.dp(this@MainActivity, 9f) })
 
             val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val topLine = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
             val name = Views.text(
                 this, n.name, Ink.T_ROW,
                 if (selected) Ink.SEAL else Ink.INK,
@@ -464,29 +468,35 @@ class MainActivity : Activity() {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }
-            content.addView(name, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            topLine.addView(name, LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
             ))
-
-            val chips = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, Ink.dp(this@MainActivity, 4f), 0, 0)
-            }
-            addNodeChips(chips, n, replaced)
-            content.addView(chips)
-
-            row.addView(content, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
             val lat = Views.ms(this, null)
             latencyViews[n.key] = lat
             applyLatency(lat, n)
-            row.addView(lat, LinearLayout.LayoutParams(
+            topLine.addView(lat, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 leftMargin = Ink.dp(this@MainActivity, 8f)
-                gravity = Gravity.CENTER_VERTICAL
             })
+            content.addView(topLine, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+
+            val chips = Views.WrapRow(
+                this,
+                hGapPx = Ink.dp(this, 5f),
+                vGapPx = Ink.dp(this, 4f)
+            ).apply {
+                setPadding(0, Ink.dp(this@MainActivity, 5f), 0, 0)
+            }
+            addNodeChips(chips, n, replaced)
+            content.addView(chips, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+
+            row.addView(content, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             listBox.addView(row, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
@@ -496,16 +506,23 @@ class MainActivity : Activity() {
         updateLatencyButtons()
     }
 
-    private fun addNodeChips(parent: LinearLayout, node: Node, replaced: Boolean, compact: Boolean = false) {
+    private fun addNodeChips(parent: ViewGroup, node: Node, replaced: Boolean, compact: Boolean = false) {
         var first = true
         val gap = Ink.dp(this, if (compact) 4f else 5f)
+        val useLinearMargin = parent is LinearLayout
         fun append(v: View) {
             if (compact && v is TextView) {
                 v.setPadding(Ink.dp(this, 5.5f), Ink.dp(this, 2.5f), Ink.dp(this, 5.5f), Ink.dp(this, 3f))
             }
-            v.layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { leftMargin = if (first) 0 else gap }
+            v.layoutParams = if (useLinearMargin) {
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { leftMargin = if (first) 0 else gap }
+            } else {
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
             first = false
             parent.addView(v)
         }
