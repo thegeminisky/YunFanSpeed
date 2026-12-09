@@ -38,8 +38,8 @@ BUILD = ROOT / "build"
 OUT = ROOT.parent / "dist"
 
 PKG_PATH = ("com", "yunfan", "speed")
-VERSION_CODE = "18"
-VERSION_NAME = "2.1.2"
+VERSION_CODE = os.environ.get("YUNFAN_VERSION_CODE", "19")
+VERSION_NAME = os.environ.get("YUNFAN_VERSION_NAME", "2.1.3")
 APK_NAME = f"YunFanSpeed-{VERSION_NAME}.apk"
 
 # 匿名签名证书与本地密钥口令（均在 android/keystore/ 下 gitignore，绝不硬编码入源码）

@@ -527,6 +527,7 @@ object UpdateFlow {
         private fun buildFinishedFooter(okAll: Boolean) {
             footer.removeAllViews()
             renderedFinished = true
+            val newVer = s.foundNewAppVer
             if (!okAll) {
                 val retry = Views.outlineButton(act, "重 试", Ink.SEAL, 0x66B0372B) {
                     val fresh = Session(act.applicationContext)
@@ -539,6 +540,26 @@ object UpdateFlow {
                 footer.addView(retry, LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
                 ).apply { rightMargin = Ink.dp(act, 10f) })
+            }
+            if (okAll && newVer.isNotBlank()) {
+                val close = Views.outlineButton(act, "关 闭") {
+                    if (session === s) session = null
+                    dlg.dismiss()
+                }
+                footer.addView(close, LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { rightMargin = Ink.dp(act, 10f) })
+                val update = Views.primaryButton(
+                    act, "立即更新", startColor = Ink.SEAL_LIGHT, endColor = Ink.SEAL
+                ) {
+                    if (session === s) session = null
+                    dlg.dismiss()
+                    AppUpdate.startDownloadAndInstall(act, newVer)
+                }
+                footer.addView(update, LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ))
+                return
             }
             val close = Views.primaryButton(
                 act,

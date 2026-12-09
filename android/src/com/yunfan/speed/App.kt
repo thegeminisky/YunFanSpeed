@@ -18,6 +18,7 @@ class YunFanApp : Application() {
         }
         Latency.load(this)
         Latency.autoPick()
+        AppUpdate.cleanupStaleApk(this)
         RunLog.add("云帆启动 · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}")
         Thread {
             GeoAssets.ensure(this)

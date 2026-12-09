@@ -4,7 +4,7 @@
 
 **集 Cloudflare 优选 IP 与轻量化代理连接于一体的极简工具**
 
-[![Version](https://img.shields.io/badge/Version-v2.1.2-B0372B?style=flat-square)](https://github.com/thegeminisky/YunFanSpeed/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v2.1.3-B0372B?style=flat-square)](https://github.com/thegeminisky/YunFanSpeed/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(arm64)-2E7D5B?style=flat-square)](#手机端云帆-app)
 [![APK Size](https://img.shields.io/badge/APK%20Size-~11.6%20MB-1C1A16?style=flat-square)](#核心优势)
 [![Core](https://img.shields.io/badge/Core-Xray--core%20%7C%20VLESS%20%26%20Hysteria%202-5B4B8A?style=flat-square)](#核心优势)
@@ -54,7 +54,7 @@
 
 ### 4. 可掌控的高速资源更新与自动化版本核验
 - 每 168 小时（7 天）在首页状态卡右侧温和提示一次资源更新（其余时间显示订阅剩余天数），一键依次更新 **完整版分流规则（Loyalsoldier） → Cloudflare 最新 IP 段 → 订阅节点 → 客户端版本（严格经 VPN 节点核验）**。
-- 客户端版本检查由程序按 7 天周期自动主持（严格仅在已开启代理连接时通过本机隔离代理核验，绝不直连暴露请求）。
+- 客户端版本检查与更新包下载均由程序按 7 天周期自动主持（严格仅经本机隔离代理走 VPN 节点，绝不直连暴露请求），下载后强制校验 SHA-256 与同源签名证书一致并调起系统安装器完成覆盖升级。
 - 接入多 CDN 镜像自动容错与低速熔断切换，几秒即可完成数十 MB 规则下载；点击「后台运行」后右上角实时显示更新百分比，随时点击即可回到弹窗查看进度。
 
 ### 5. 从底层贯彻的安全与隐私保护
@@ -63,7 +63,7 @@
 | **强制加密传输** | 全局禁用明文 HTTP（`usesCleartextTraffic=false`），订阅拉取强制仅接受 `https://` 链接；代理链路全面支持后量子加密（VLESS `mlkem768x25519plus`、REALITY `mldsa65Verify`、TLS 1.3 `X25519MLKEM768`）与 ECH（`echConfigList`），并支持证书固定（`pcs`/`pinSHA256`）与主机名校验（`vcn`） |
 | **严格证书校验** | 所有 HTTPS 探测与下载均强制执行系统 CA 证书链与主机名校验，杜绝中间人劫持 |
 | **隐私安全 HWID** | 基于应用签名作用域 `ANDROID_ID` 与出厂静态硬件构建信息（`manufacturer/model/brand/device/product/board/hardware`）做双重加盐 SHA-256 派生并格式化为 UUID，零额外权限、绝不读取 IMEI / MAC；仅向您的 HTTPS 订阅地址发送，不在界面展示、绝不写入日志或发送至第三方 |
-| **最小化权限（0 隐私敏感权限）** | 不声明相机、存储、相册、通知或全量软件包读取权限；拍照识别委托系统相机临时回传，相册选图与日志导出均经系统选择器完成，仅保留 VPN 运行必需的 4 项常规网络/前台服务权限 |
+| **最小化权限（0 隐私敏感权限）** | 不声明相机、存储、相册、通知或全量软件包读取权限；拍照识别委托系统相机临时回传，相册选图与日志导出均经系统选择器完成，仅保留 VPN 运行必需的常规网络/前台服务权限及应用内覆盖升级所需的系统安装拉起声明（`REQUEST_INSTALL_PACKAGES`） |
 | **防日志泄露** | 运行日志仅保存在应用私有目录，绝不向系统全局 `logcat` 输出订阅链接、设备标识或节点地址 |
 | **端到端加密导出** | 诊断日志与测速记录采用 **ML-KEM-768 (FIPS 203) + X25519 混合后量子封装 + AES-256-GCM (AAD)** 加密导出（`YFLOG2` `.yflog`），仅本地私钥持有者可解密 |
 | **本地代理隔离** | 按需临时代理仅监听 `127.0.0.1` 随机端口，路由白名单仅放行更新域名，更新结束自动断开 |
@@ -72,7 +72,7 @@
 
 ## 快速上手（手机端）
 
-1. **安装应用**：下载并安装 `YunFanSpeed-2.1.2.apk`（支持 Android 8.0 及以上 arm64 机型）。
+1. **安装应用**：下载并安装 `YunFanSpeed-2.1.3.apk`（支持 Android 8.0 及以上 arm64 机型）。
 2. **导入订阅**：点击左上角三横杠打开抽屉 → **添加订阅**，点击「拍照识别二维码」调用系统相机拍摄或点击「从相册选取二维码」。
 3. **优选并连接**：回到首页，点击节点栏的 **CF 优选** 等待十余秒完成优化，随后点击中央朱砂印章 **启动连接** 即可畅享高速网络。
 
