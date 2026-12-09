@@ -3,8 +3,8 @@ name: Build & Release Android APK
 on:
   push:
     tags:
-      - '[0-9]+.[0-9]+.[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]*.[0-9]*.[0-9]*'
+      - 'v[0-9]*.[0-9]*.[0-9]*'
   workflow_dispatch:
     inputs:
       publish_release:
@@ -101,7 +101,6 @@ jobs:
         id: build
         shell: bash
         env:
-          ANDROID_TOOLS: ${{ env.ANDROID_HOME }}
           YUNFAN_HK_HEALTH: ${{ secrets.YUNFAN_HK_HEALTH || vars.YUNFAN_HK_HEALTH }}
           YUNFAN_STL_HEALTH: ${{ secrets.YUNFAN_STL_HEALTH || vars.YUNFAN_STL_HEALTH }}
           YUNFAN_HK_NODE_PREFIX: ${{ secrets.YUNFAN_HK_NODE_PREFIX || vars.YUNFAN_HK_NODE_PREFIX }}
@@ -155,17 +154,18 @@ jobs:
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" "${APK_PATH}" --clobber
             CUR_BODY=$(gh release view "${TAG}" --json body -q .body)
-            NEW_BODY=$(CUR_BODY="${CUR_BODY}" NOTE_BLOCK="${NOTE_BLOCK}" SHA256="${SHA256}" python -c "
-import os, re
-body = os.environ['CUR_BODY']
-sha = os.environ['SHA256']
-note = os.environ['NOTE_BLOCK']
-pat = re.compile(r'(SHA-256[：:\s\`]*)[0-9a-fA-F]{64}')
-if pat.search(body):
-    print(pat.sub(lambda m: m.group(1) + sha, body, count=1))
-else:
-    print((body.rstrip() + '\n\n' + note).strip())
-")
+            NEW_BODY=$(CUR_BODY="${CUR_BODY}" NOTE_BLOCK="${NOTE_BLOCK}" SHA256="${SHA256}" python - <<'PY'
+          import os, re
+          body = os.environ["CUR_BODY"]
+          sha = os.environ["SHA256"]
+          note = os.environ["NOTE_BLOCK"]
+          pat = re.compile(r"(SHA-256[：:\s`]*)[0-9a-fA-F]{64}")
+          if pat.search(body):
+              print(pat.sub(lambda m: m.group(1) + sha, body, count=1))
+          else:
+              print((body.rstrip() + "\n\n" + note).strip())
+          PY
+          )
             gh release edit "${TAG}" --notes "${NEW_BODY}"
           else
             gh release create "${TAG}" "${APK_PATH}" \
