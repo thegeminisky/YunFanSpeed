@@ -54,8 +54,8 @@ data class Config(
                 customPool = sp.getString("customPool", "") ?: "",
                 replaceAllA = sp.getBoolean("replaceAllA", true),
                 recordTests = sp.getBoolean("recordTests", true),
-                hkHealth = sp.getString("hkHealth", d.hkHealth) ?: d.hkHealth,
-                stlHealth = sp.getString("stlHealth", d.stlHealth) ?: d.stlHealth,
+                hkHealth = sp.getString("hkHealth", null)?.takeIf { it.isNotBlank() } ?: d.hkHealth,
+                stlHealth = sp.getString("stlHealth", null)?.takeIf { it.isNotBlank() } ?: d.stlHealth,
                 throughputTest = sp.getBoolean("throughputTest", true),
                 autoCalibrate = sp.getBoolean("autoCalibrate", true)
             )

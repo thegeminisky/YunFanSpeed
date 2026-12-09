@@ -3,6 +3,7 @@
 用法：python android/fetch_core.py
 产物：android/jni/arm64-v8a/libgojni.so、android/libs/libv2ray.jar
 """
+import os
 import subprocess
 import sys
 import zipfile
@@ -10,18 +11,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 AAR = ROOT / "_core" / "libv2ray.aar"
-URL = ("https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.2/libv2ray.aar")
+URL = "https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.2/libv2ray.aar"
 MIRROR = "https://ghfast.top/" + URL
+IS_CI = os.environ.get("GITHUB_ACTIONS") == "true" or os.environ.get("CI") == "true"
 
 
 def main():
     (ROOT / "_core").mkdir(exist_ok=True)
-    if not AAR.exists():
+    if not (AAR.exists() and AAR.stat().st_size > 10_000_000 and zipfile.is_zipfile(AAR)):
         print("downloading libv2ray.aar (~59MB) ...")
-        for url in (MIRROR, URL):
-            r = subprocess.run(["curl", "-L", "-m", "1800", "-o", str(AAR), url])
-            if r.returncode == 0 and AAR.stat().st_size > 10_000_000:
+        urls = (URL, MIRROR) if IS_CI else (MIRROR, URL)
+        for url in urls:
+            r = subprocess.run(["curl", "-fsSL", "--retry", "3", "-m", "1800", "-o", str(AAR), url])
+            if r.returncode == 0 and AAR.exists() and AAR.stat().st_size > 10_000_000 and zipfile.is_zipfile(AAR):
                 break
+            if AAR.exists():
+                AAR.unlink()
         else:
             sys.exit("下载失败，请手动放置 android/_core/libv2ray.aar")
 

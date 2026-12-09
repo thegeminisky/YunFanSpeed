@@ -134,7 +134,7 @@ python android/build.py
 ```
 
 - 首次构建会自动在 `android/keystore/` 下生成专属匿名签名证书与随机口令（已加入 `.gitignore`，请自行离线备份以保证后续升级签名一致）。
-- 若需配置自定义端到端健康检查端点，可复制 `android/local_profile.example.json` 为 `android/local_profile.json`（同样已加入 `.gitignore`）后重新构建。
+- 若需配置自定义端到端健康检查端点，可复制 `android/local_profile.example.json` 为 `android/local_profile.json`（同样已加入 `.gitignore`），或通过环境变量 `YUNFAN_HK_HEALTH` / `YUNFAN_STL_HEALTH` / `YUNFAN_HK_NODE_PREFIX` / `YUNFAN_STL_NODE_PREFIX` 注入后重新构建；GitHub Actions 发布流水线（[release.yml](.github/workflows/release.yml)）会自动从仓库 Secrets / Variables 注入这些参数与签名证书构建发行版安装包。
 - 如需解密手机端导出的 `.yflog` 日志，请使用 `python tools/decrypt_log.py <文件.yflog>`（支持 `YFLOG2` 后量子混合加密与历史 `YFLOG1` 归档，详见 [keys/README.md](keys/README.md)）。
 
 ---

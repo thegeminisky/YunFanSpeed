@@ -1,6 +1,16 @@
-"""离线构建云帆测速 APK：aapt2 -> kotlinc -> R8 -> libdeflate-12 zip -> zipalign -> apksigner(v2+v3)。"""
+"""离线构建云帆测速 APK：aapt2 -> kotlinc -> R8 -> libdeflate-12 zip -> zipalign -> apksigner(v2+v3)。
+
+支持本地 Windows（读取 android/local_profile.json）与 Linux CI（GitHub Actions 仓库环境变量/Secrets）双模式构建：
+- 环境变量优先级高于 android/local_profile.json：
+  - YUNFAN_LOCAL_PROFILE_JSON：完整 JSON 字符串（可选）
+  - YUNFAN_HK_HEALTH / YUNFAN_STL_HEALTH / YUNFAN_HK_NODE_PREFIX / YUNFAN_STL_NODE_PREFIX：单项覆盖
+  - YUNFAN_PUBLIC_RELEASE=1 或 --public：显式清空私有 T4 端点与前缀（纯开源构建）
+  - YUNFAN_REQUIRE_T4=1 或 --require-t4：强校验双路 T4 健康端点非空（防止 CI 误发残缺版本）
+  - YUNFAN_KEYSTORE / YUNFAN_KS_PASS / YUNFAN_KS_ALIAS / --require-keystore：签名证书配置与强校验
+"""
 import json
 import os
+import re
 import secrets
 import shutil
 import struct
@@ -15,17 +25,126 @@ try:
 except ImportError:
     _libdeflate = None
 
+IS_WIN = sys.platform.startswith("win")
 ROOT = Path(__file__).resolve().parent
 PROFILE_FILE = ROOT / "local_profile.json"
-PROFILE = json.loads(PROFILE_FILE.read_text(encoding="utf-8")) if PROFILE_FILE.exists() else {}
+MANIFEST_FILE = ROOT / "AndroidManifest.xml"
+
+
+def _load_profile() -> dict:
+    """合并 local_profile.json 与环境变量（环境变量优先，绝不把私有域名写回仓库）。"""
+    prof: dict = {}
+    if PROFILE_FILE.exists():
+        try:
+            prof.update(json.loads(PROFILE_FILE.read_text(encoding="utf-8")))
+        except Exception as e:
+            raise SystemExit(f"解析 {PROFILE_FILE} 失败: {e}")
+
+    raw_json = os.environ.get("YUNFAN_LOCAL_PROFILE_JSON", "").strip()
+    if raw_json:
+        try:
+            data = json.loads(raw_json)
+            if not isinstance(data, dict):
+                raise ValueError("must be JSON object")
+            prof.update(data)
+        except Exception as e:
+            raise SystemExit(f"解析环境变量 YUNFAN_LOCAL_PROFILE_JSON 失败: {e}")
+
+    env_map = {
+        "YUNFAN_HK_HEALTH": "hk_health",
+        "YUNFAN_STL_HEALTH": "stl_health",
+        "YUNFAN_HK_NODE_PREFIX": "hk_node_prefix",
+        "YUNFAN_STL_NODE_PREFIX": "stl_node_prefix",
+    }
+    for env_key, prof_key in env_map.items():
+        val = os.environ.get(env_key)
+        if val is not None and val.strip() != "":
+            prof[prof_key] = val.strip()
+    return prof
+
+
+def _exe(dirpath: Path, name: str, bat: bool = False) -> Path:
+    if IS_WIN:
+        return dirpath / (f"{name}.bat" if bat else f"{name}.exe")
+    return dirpath / name
+
+
+def _find_build_tools(tools: Path) -> Path:
+    explicit = os.environ.get("ANDROID_BUILD_TOOLS", "").strip()
+    if explicit:
+        return Path(explicit)
+    bt_root = tools / "build-tools"
+    preferred = bt_root / "android-14"
+    if preferred.exists():
+        return preferred
+    if bt_root.exists():
+        candidates = sorted(
+            (p for p in bt_root.iterdir() if p.is_dir() and _exe(p, "aapt2").exists() and (p / "lib" / "d8.jar").exists()),
+            key=lambda p: (
+                1 if p.name.startswith("34.") else 0,
+                [int(x) if x.isdigit() else x for x in re.split(r"([0-9]+)", p.name)],
+            ),
+            reverse=True,
+        )
+        if candidates:
+            return candidates[0]
+    return preferred
+
+
+def _find_platform(tools: Path) -> Path:
+    explicit = os.environ.get("ANDROID_PLATFORM_JAR", "").strip()
+    if explicit:
+        return Path(explicit)
+    preferred = tools / "platforms" / "android-34" / "android.jar"
+    if preferred.exists():
+        return preferred
+    plat_root = tools / "platforms"
+    if plat_root.exists():
+        candidates = sorted(
+            (p / "android.jar" for p in plat_root.iterdir() if p.is_dir() and (p / "android.jar").exists()),
+            key=lambda p: [int(x) if x.isdigit() else x for x in re.split(r"([0-9]+)", p.parent.name)],
+            reverse=True,
+        )
+        if candidates:
+            return candidates[0]
+    return preferred
+
+
+def _find_jdk(tools: Path) -> Path:
+    bundled = tools / "jdk" / "jdk-17.0.20.1+1"
+    if bundled.exists():
+        return bundled
+    for env_key in ("YUNFAN_JDK", "JAVA_HOME_17_X64", "JAVA_HOME"):
+        val = os.environ.get(env_key, "").strip()
+        if val and _exe(Path(val) / "bin", "javac").exists():
+            return Path(val)
+    javac = shutil.which("javac")
+    if javac:
+        return Path(javac).resolve().parent.parent
+    return bundled
+
+
+def _read_manifest_version() -> tuple[str, str]:
+    text = MANIFEST_FILE.read_text(encoding="utf-8")
+    m_code = re.search(r'android:versionCode="([^"]+)"', text)
+    m_name = re.search(r'android:versionName="([^"]+)"', text)
+    return (
+        m_code.group(1) if m_code else "21",
+        m_name.group(1) if m_name else "2.1.5",
+    )
+
+
+PROFILE = _load_profile()
 TOOLS = Path(
     os.environ.get("ANDROID_TOOLS")
+    or os.environ.get("ANDROID_HOME")
+    or os.environ.get("ANDROID_SDK_ROOT")
     or PROFILE.get("android_tools")
     or str(ROOT.parent / "android-tools")
 )
-BT = TOOLS / "build-tools" / "android-14"
-PLATFORM = TOOLS / "platforms" / "android-34" / "android.jar"
-JDK = TOOLS / "jdk" / "jdk-17.0.20.1+1"
+BT = _find_build_tools(TOOLS)
+PLATFORM = _find_platform(TOOLS)
+JDK = _find_jdk(TOOLS)
 DL = ROOT / "_dl"
 KOTLIN_CP = [
     DL / "kotlin-compiler-embeddable.jar", DL / "kotlin-stdlib.jar",
@@ -38,14 +157,15 @@ BUILD = ROOT / "build"
 OUT = ROOT.parent / "dist"
 
 PKG_PATH = ("com", "yunfan", "speed")
-VERSION_CODE = os.environ.get("YUNFAN_VERSION_CODE", "21")
-VERSION_NAME = os.environ.get("YUNFAN_VERSION_NAME", "2.1.5")
+_MANIFEST_CODE, _MANIFEST_NAME = _read_manifest_version()
+VERSION_CODE = os.environ.get("YUNFAN_VERSION_CODE", "").strip() or _MANIFEST_CODE
+VERSION_NAME = os.environ.get("YUNFAN_VERSION_NAME", "").strip() or _MANIFEST_NAME
 APK_NAME = f"YunFanSpeed-{VERSION_NAME}.apk"
 
 # 匿名签名证书与本地密钥口令（均在 android/keystore/ 下 gitignore，绝不硬编码入源码）
-KEYSTORE = ROOT / "keystore" / "yunfan.keystore"
+KEYSTORE = Path(os.environ.get("YUNFAN_KEYSTORE", "").strip() or str(ROOT / "keystore" / "yunfan.keystore"))
 PASS_FILE = ROOT / "keystore" / "store.pass"
-KS_ALIAS = "yunfan"
+KS_ALIAS = os.environ.get("YUNFAN_KS_ALIAS", "").strip() or "yunfan"
 KS_DNAME = "CN=YunFan, OU=YunFan, O=YunFan, C=US"
 
 
@@ -63,11 +183,11 @@ def run(cmd, **kw):
 def env():
     e = dict(os.environ)
     e["JAVA_HOME"] = str(JDK)
-    e["PATH"] = f"{JDK / 'bin'};{BT};{e.get('PATH', '')}"
+    e["PATH"] = os.pathsep.join([str(JDK / "bin"), str(BT), e.get("PATH", "")])
     return e
 
 
-def load_or_create_ks_pass() -> str:
+def load_or_create_ks_pass(require_existing: bool = False) -> str:
     pw = os.environ.get("YUNFAN_KS_PASS", "").strip()
     if pw:
         return pw
@@ -75,6 +195,8 @@ def load_or_create_ks_pass() -> str:
         pw = PASS_FILE.read_text(encoding="utf-8").strip()
         if pw:
             return pw
+    if require_existing:
+        raise SystemExit("缺少签名口令：请设置环境变量 YUNFAN_KS_PASS 或提供 android/keystore/store.pass")
     PASS_FILE.parent.mkdir(parents=True, exist_ok=True)
     pw = secrets.token_urlsafe(18)
     PASS_FILE.write_text(pw + "\n", encoding="utf-8")
@@ -138,22 +260,62 @@ def write_optimized_zip(out_path: Path, entries: list[tuple[str, bytes, bool]]):
 
 
 def main():
-    for f in [BT / "aapt2.exe", BT / "d8.bat", BT / "zipalign.exe", BT / "apksigner.bat",
-              PLATFORM, KOTLIN_CP[0], KOTLIN_STDLIB] + LIBS:
+    args = set(sys.argv[1:])
+    public_release = "--public" in args or os.environ.get("YUNFAN_PUBLIC_RELEASE") == "1"
+    require_t4 = "--require-t4" in args or os.environ.get("YUNFAN_REQUIRE_T4") == "1"
+    require_ks = "--require-keystore" in args or os.environ.get("YUNFAN_REQUIRE_KEYSTORE") == "1"
+
+    aapt2 = _exe(BT, "aapt2")
+    zipalign = _exe(BT, "zipalign")
+    apksigner = _exe(BT, "apksigner", bat=True)
+    r8 = BT / "lib" / "d8.jar"
+    java_bin = _exe(JDK / "bin", "java")
+    javac_bin = _exe(JDK / "bin", "javac")
+    jar_bin = _exe(JDK / "bin", "jar")
+    keytool_bin = _exe(JDK / "bin", "keytool")
+
+    required_libs = [ROOT / "libs" / "libv2ray.jar", ROOT / "libs" / "zxing.jar"]
+    for f in [aapt2, r8, zipalign, apksigner, java_bin, javac_bin, jar_bin,
+              PLATFORM, KOTLIN_CP[0], KOTLIN_STDLIB] + required_libs + LIBS:
         if not f.exists():
             raise SystemExit(f"缺少构建输入: {f}")
+
+    if require_ks and not KEYSTORE.exists():
+        raise SystemExit(f"缺少签名密钥库（--require-keystore）: {KEYSTORE}")
+
+    hk_health = "" if public_release else str(PROFILE.get("hk_health", "")).strip()
+    stl_health = "" if public_release else str(PROFILE.get("stl_health", "")).strip()
+    hk_prefix = "" if public_release else str(PROFILE.get("hk_node_prefix", "")).strip()
+    stl_prefix = "" if public_release else str(PROFILE.get("stl_node_prefix", "")).strip()
+
+    if require_t4 and (not hk_health or not stl_health):
+        raise SystemExit(
+            "缺少双路 T4 健康端点配置（--require-t4）：请配置环境变量 "
+            "YUNFAN_HK_HEALTH / YUNFAN_STL_HEALTH（或本地 android/local_profile.json）"
+        )
 
     if BUILD.exists():
         shutil.rmtree(BUILD)
     BUILD.mkdir(parents=True)
     OUT.mkdir(parents=True, exist_ok=True)
 
+    # 若环境变量覆盖了版本号，生成临时 Manifest 同步替换（aapt2 link 参数不覆盖 Manifest 静态属性）
+    manifest_to_link = MANIFEST_FILE
+    if VERSION_CODE != _MANIFEST_CODE or VERSION_NAME != _MANIFEST_NAME:
+        mt = MANIFEST_FILE.read_text(encoding="utf-8")
+        mt = re.sub(r'android:versionCode="[^"]+"', f'android:versionCode="{VERSION_CODE}"', mt, count=1)
+        mt = re.sub(r'android:versionName="[^"]+"', f'android:versionName="{VERSION_NAME}"', mt, count=1)
+        manifest_to_link = BUILD / "AndroidManifest.xml"
+        manifest_to_link.write_text(mt, encoding="utf-8")
+
+    print(f"[env] version={VERSION_NAME} ({VERSION_CODE}), bt={BT.name}, platform={PLATFORM.parent.name}")
+
     print("[1/6] aapt2 compile")
-    run([BT / "aapt2.exe", "compile", "--dir", ROOT / "res", "-o", BUILD / "res.zip"])
+    run([aapt2, "compile", "--dir", ROOT / "res", "-o", BUILD / "res.zip"])
 
     print("[2/6] aapt2 link")
-    link = [BT / "aapt2.exe", "link", "-o", BUILD / "base.apk",
-            "-I", PLATFORM, "--manifest", ROOT / "AndroidManifest.xml",
+    link = [aapt2, "link", "-o", BUILD / "base.apk",
+            "-I", PLATFORM, "--manifest", manifest_to_link,
             "--java", BUILD / "gen",
             "--min-sdk-version", "26", "--target-sdk-version", "34",
             "--version-code", VERSION_CODE, "--version-name", VERSION_NAME]
@@ -165,38 +327,42 @@ def main():
     print("[3.5/6] 编译 R.java")
     rjava = BUILD.joinpath("gen", *PKG_PATH, "R.java")
     (BUILD / "rclasses").mkdir()
-    run([JDK / "bin" / "javac.exe", "-encoding", "UTF-8", "-source", "8", "-target", "8",
+    run([javac_bin, "-encoding", "UTF-8", "-source", "8", "-target", "8",
          "-Xlint:-options", "-classpath", PLATFORM, "-d", BUILD / "rclasses", rjava], env=env())
-    run([JDK / "bin" / "jar.exe", "cf", BUILD / "r.jar", "-C", BUILD / "rclasses", "."], env=env())
+    run([jar_bin, "cf", BUILD / "r.jar", "-C", BUILD / "rclasses", "."], env=env())
 
     print("[3/6] kotlinc")
-    # 由本地 gitignore 的 local_profile.json 生成构建期配置，开源仓库 / --public 发行版默认留空
-    public_release = "--public" in sys.argv[1:] or os.environ.get("YUNFAN_PUBLIC_RELEASE") == "1"
     bp_dir = BUILD.joinpath("gen", *PKG_PATH)
     bp_dir.mkdir(parents=True, exist_ok=True)
     bp_file = bp_dir / "BuildProfile.kt"
-    def _kt_str(k: str) -> str:
-        val = "" if public_release else str(PROFILE.get(k, ""))
-        return json.dumps(val, ensure_ascii=False)
     if public_release:
-        print("  [public release mode] BuildProfile 已清空私有健康检查域名与节点前缀")
+        print("  [profile] public release mode: T4 端点与前缀已清空")
+    else:
+        hk_cnt = len([x for x in hk_prefix.split(",") if x.strip()])
+        stl_cnt = len([x for x in stl_prefix.split(",") if x.strip()])
+        print(
+            f"  [profile] T4 endpoints: hk={'set' if hk_health else 'empty'}, "
+            f"stl={'set' if stl_health else 'empty'}, prefixes=({hk_cnt}, {stl_cnt})"
+        )
     bp_file.write_text(
         f"package {'.'.join(PKG_PATH)}\n\n"
         "internal object BuildProfile {\n"
-        f"    val HK_HEALTH: String = {_kt_str('hk_health')}\n"
-        f"    val STL_HEALTH: String = {_kt_str('stl_health')}\n"
-        f"    val HK_PREFIX: String = {_kt_str('hk_node_prefix')}\n"
-        f"    val STL_PREFIX: String = {_kt_str('stl_node_prefix')}\n"
+        f"    val HK_HEALTH: String = {json.dumps(hk_health, ensure_ascii=False)}\n"
+        f"    val STL_HEALTH: String = {json.dumps(stl_health, ensure_ascii=False)}\n"
+        f"    val HK_PREFIX: String = {json.dumps(hk_prefix, ensure_ascii=False)}\n"
+        f"    val STL_PREFIX: String = {json.dumps(stl_prefix, ensure_ascii=False)}\n"
         "}\n",
         encoding="utf-8",
     )
     sources = sorted(p for p in (ROOT / "src").rglob("*.kt")) + [bp_file]
-    cp = ";".join(str(p) for p in KOTLIN_CP)
-    run([JDK / "bin" / "java.exe", "-cp", cp,
+    cp = os.pathsep.join(str(p) for p in KOTLIN_CP)
+    compile_cp = os.pathsep.join(
+        [str(PLATFORM), str(KOTLIN_STDLIB), str(BUILD / "rclasses")] + [str(x) for x in LIBS]
+    )
+    run([java_bin, "-cp", cp,
          "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
          "-nowarn", "-jvm-target", "11", "-no-stdlib", "-no-reflect",
-         "-classpath", ";".join([str(PLATFORM), str(KOTLIN_STDLIB), str(BUILD / 'rclasses')] +
-                                [str(x) for x in LIBS]),
+         "-classpath", compile_cp,
          "-d", BUILD / "classes.jar"] + sources, env=env())
 
     print("[4/6] R8（全量裁剪 + 混淆）")
@@ -223,8 +389,7 @@ def main():
         "}\n",
         encoding="utf-8",
     )
-    r8 = BT / "lib" / "d8.jar"
-    run([JDK / "bin" / "java.exe", "-cp", r8, "com.android.tools.r8.R8",
+    run([java_bin, "-cp", r8, "com.android.tools.r8.R8",
          "--release", "--min-api", "26", "--lib", PLATFORM,
          "--pg-conf", rules, "--output", BUILD / "dex",
          BUILD / "classes.jar", BUILD / "r.jar", KOTLIN_STDLIB] + LIBS, env=env())
@@ -253,13 +418,13 @@ def main():
 
     print("[6/6] 对齐 + 签名 (v2 + v3)")
     aligned = BUILD / "aligned.apk"
-    run([BT / "zipalign.exe", "-p", "-f", "4", unsigned, aligned])
+    run([zipalign, "-p", "-f", "4", unsigned, aligned])
 
-    ks_pass = load_or_create_ks_pass()
+    ks_pass = load_or_create_ks_pass(require_existing=require_ks)
     if not KEYSTORE.exists():
         print("  生成匿名签名密钥")
         KEYSTORE.parent.mkdir(parents=True, exist_ok=True)
-        run([JDK / "bin" / "keytool.exe", "-genkeypair", "-keystore", KEYSTORE,
+        run([keytool_bin, "-genkeypair", "-keystore", KEYSTORE,
              "-alias", KS_ALIAS, "-keyalg", "RSA", "-keysize", "2048",
              "-validity", "10000", "-storepass", ks_pass, "-keypass", ks_pass,
              "-dname", KS_DNAME],
@@ -268,7 +433,7 @@ def main():
     final = OUT / APK_NAME
     if final.exists():
         final.unlink()
-    run([BT / "apksigner.bat", "sign",
+    run([apksigner, "sign",
          "--ks", KEYSTORE, "--ks-key-alias", KS_ALIAS,
          "--ks-pass", f"pass:{ks_pass}", "--key-pass", f"pass:{ks_pass}",
          "--v1-signing-enabled", "false",
@@ -277,7 +442,7 @@ def main():
          "--v4-signing-enabled", "false",
          "--min-sdk-version", "26", "--out", final, aligned], env=env())
 
-    v = run([BT / "apksigner.bat", "verify", "--print-certs", final], env=env())
+    v = run([apksigner, "verify", "--print-certs", final], env=env())
     print(v.stdout.strip()[:800])
 
     # 产物校验
@@ -297,6 +462,9 @@ def main():
         dex = z.read("classes.dex")
         for cls in kept_components:
             assert cls.encode("ascii") in dex, f"dex 缺少 {cls}"
+        if require_t4:
+            assert hk_health.encode("utf-8") in dex, "dex 未包含 HK T4 端点"
+            assert stl_health.encode("utf-8") in dex, "dex 未包含 STL T4 端点"
     size_bytes = final.stat().st_size
     print(f"\n完成: {final}  ({size_bytes / 1024:.0f} KB / {size_bytes / 1024 / 1024:.2f} MB)")
 
