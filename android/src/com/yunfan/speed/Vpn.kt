@@ -210,7 +210,9 @@ class YunFanVpnService : VpnService() {
             RunLog.add("node: ${node.name} (${node.net}/${node.security})$pqTag")
             val perAppLog = if (!AppProxy.enabled(this)) "off"
             else (if (AppProxy.bypassMode(this)) "bypass" else "proxy") + "(${AppProxy.selected(this).size})"
-            RunLog.add("route: ${RouteStore.modeLabel(RouteStore.mode(this))} · ${RouteStore.strategy(this)} · per-app:$perAppLog" +
+            val customDns = RouteStore.directDns(this)
+            val dnsLog = if (customDns.isBlank()) "auto(${DirectDns.lastChosenSummary()})" else "custom($customDns)"
+            RunLog.add("route: ${RouteStore.modeLabel(RouteStore.mode(this))} · ${RouteStore.strategy(this)} · dns:$dnsLog · per-app:$perAppLog" +
                     if (!GeoAssets.available(this)) " · geo 资源缺失，已退化为局域网直连" else "")
 
             if (VpnService.prepare(this) != null) RunLog.add("VPN 权限未授予：需要用户确认一次")
@@ -257,11 +259,10 @@ class YunFanVpnService : VpnService() {
         b.setMtu(1280)
         b.addAddress("10.0.0.2", 30)
         b.addRoute("0.0.0.0", 0)
-        // 应用侧 DNS 走国内公共 DNS（路由里给 223.5.5.5 放了直连规则），
-        // 避免每个域名解析都绕一圈代理；被墙域名的解析结果不参与分流决策
-        // （Xray 用 sniffing 拿到真实域名，由代理解析）。
-        b.addDnsServer("223.5.5.5")
-        b.addDnsServer("1.1.1.1")
+        // TUN 侧统一指向虚拟网关 DNS（10.0.0.1），由 Xray 内置 dns-out 拦截做分流解析：
+        // 国内域名与节点地址走直连 DNS（毫秒级本地 CDN），海外域名经代理走 1.1.1.1/8.8.8.8（无污染、无泄露），
+        // 同时避免 Android netd 在单点 DNS 丢包时傻等 3 秒超时或回退到海外 DNS。
+        b.addDnsServer("10.0.0.1")
         if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
 
         // 自身默认排除在 VPN 之外，否则内核自己的出站会绕回 TUN

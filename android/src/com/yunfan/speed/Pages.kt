@@ -427,6 +427,7 @@ class PrefsActivity : Activity() {
     private lateinit var menu: SideMenu
     private lateinit var customBox: LinearLayout
     private lateinit var customHint: TextView
+    private lateinit var directDnsState: TextView
     private lateinit var urlState: TextView
     private var recordHintView: TextView? = null
     private val fields = LinkedHashMap<String, EditText>()
@@ -509,10 +510,21 @@ class PrefsActivity : Activity() {
         // ───────────── 域名解析策略 ─────────────
         section(col, "域名解析策略")
         val stratCard = groupCard(col)
-        choice(stratCard, strategyDots, "AsIs", "AsIs", "不解析域名，只按域名规则匹配，最快")
-        choice(stratCard, strategyDots, "IPIfNonMatch", "IPIfNonMatch", "域名规则不中时再解析成 IP 去匹配")
+        choice(stratCard, strategyDots, "IPIfNonMatch", "IPIfNonMatch", "域名未命中再查 IP 匹配，兼顾速度与分流（推荐）")
+        choice(stratCard, strategyDots, "AsIs", "AsIs", "不解析域名，只按域名规则匹配")
         choice(stratCard, strategyDots, "IPOnDemand", "IPOnDemand", "遇到 IP 规则立即解析，命中率更高也更慢", last = true)
         refreshDots(strategyDots, RouteStore.strategy(this))
+
+        // ───────────── 直连 DNS ─────────────
+        section(col, "直连 DNS")
+        val dnsCard = groupCard(col, padV = 4f)
+        val dnsRow = row("直连 DNS 服务器", "修改 ›")
+        directDnsState = dnsRow.second.apply {
+            typeface = Ink.serif
+            text = directDnsLabel()
+        }
+        dnsRow.first.setOnClickListener { editDirectDns() }
+        dnsCard.addView(dnsRow.first)
 
         // ───────────── 自定义规则 ─────────────
         section(col, "自定义规则")
@@ -749,6 +761,109 @@ class PrefsActivity : Activity() {
                 VpnController.restartIfActive(this, "自定义规则已生效，正在重连")
             }
         }.show()
+    }
+
+    private fun directDnsLabel(): String {
+        val raw = RouteStore.directDns(this)
+        if (raw.isBlank()) return "自动"
+        val list = DirectDns.parseEntries(raw)
+        return when {
+            list.isEmpty() -> "自动"
+            list.size == 1 -> list[0].removePrefix("https://").take(18)
+            else -> "${list[0].removePrefix("https://").take(12)} 等${list.size}项"
+        }
+    }
+
+    private fun editDirectDns() {
+        val dlg = Dialog(this)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                Ink.dp(this@PrefsActivity, 22f), Ink.dp(this@PrefsActivity, 20f),
+                Ink.dp(this@PrefsActivity, 22f), Ink.dp(this@PrefsActivity, 18f)
+            )
+        }
+        col.addView(Views.text(this, "直连 DNS 服务器", Ink.T_BASE, Ink.INK, Ink.serifBold, 0.04f))
+        col.addView(Views.space(this, 6f))
+        col.addView(Views.text(
+            this,
+            "用于解析国内域名与节点地址。留空则自动择优选择当前网络可达的国内 DNS；也可填 IPv4（如 119.29.29.29，多个用逗号分隔）或 https:// DoH 地址。",
+            Ink.T_AUX, Ink.INK3, Ink.serif
+        ).apply { setLineSpacing(Ink.dp(this@PrefsActivity, 2.5f).toFloat(), 1f) })
+        col.addView(Views.space(this, 10f))
+
+        val et = EditText(this).apply {
+            setText(RouteStore.directDns(this@PrefsActivity))
+            hint = "留空自动（如 119.29.29.29, 223.5.5.5）"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, Ink.T_AUX)
+            setTextColor(Ink.INK)
+            typeface = Ink.mono
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setSingleLine(true)
+            setPadding(
+                Ink.dp(this@PrefsActivity, 12f), Ink.dp(this@PrefsActivity, 11f),
+                Ink.dp(this@PrefsActivity, 12f), Ink.dp(this@PrefsActivity, 11f)
+            )
+            background = Ink.roundRect(this@PrefsActivity, Ink.PAPER, 11f, Ink.LINE, 0.9f)
+        }
+        col.addView(et)
+        col.addView(Views.space(this, 10f))
+
+        // 常用国内 DNS 快捷填入胶囊
+        val presets = Views.WrapRow(this, Ink.dp(this, 6f), Ink.dp(this, 6f))
+        for ((label, value) in listOf(
+            "自动" to "",
+            "119.29.29.29" to "119.29.29.29",
+            "223.5.5.5" to "223.5.5.5",
+            "114.114.114.114" to "114.114.114.114"
+        )) {
+            presets.addView(Views.pill(this, label, Ink.INK2) {
+                et.setText(value)
+                et.setSelection(et.text.length)
+            })
+        }
+        col.addView(presets)
+        col.addView(Views.space(this, 14f))
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        actions.addView(Views.text(this, "恢复自动", Ink.T_AUX, Ink.INK3, Ink.serifBold).apply {
+            setPadding(0, Ink.dp(this@PrefsActivity, 8f), Ink.dp(this@PrefsActivity, 8f), Ink.dp(this@PrefsActivity, 8f))
+            setOnClickListener {
+                et.setText("")
+            }
+        })
+        actions.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        actions.addView(Views.outlineButton(this, "取消") { dlg.dismiss() }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { rightMargin = Ink.dp(this@PrefsActivity, 8f) })
+        actions.addView(Views.primaryButton(this, "保 存") {
+            val raw = et.text.toString().trim()
+            val entries = DirectDns.parseEntries(raw)
+            val bad = entries.firstOrNull { !DirectDns.isValidEntry(it) }
+            if (bad != null) {
+                Toast.makeText(this@PrefsActivity, "地址格式无效：$bad", Toast.LENGTH_SHORT).show()
+                return@primaryButton
+            }
+            val prev = RouteStore.directDns(this@PrefsActivity)
+            RouteStore.setDirectDns(this@PrefsActivity, raw)
+            val next = RouteStore.directDns(this@PrefsActivity)
+            directDnsState.text = directDnsLabel()
+            if (prev != next) {
+                VpnController.restartIfActive(this@PrefsActivity, "直连 DNS 已生效，正在重连")
+                if (!VpnController.isRunning() && !VpnController.connecting) {
+                    Toast.makeText(this@PrefsActivity, "已保存", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                Toast.makeText(this@PrefsActivity, "已保存", Toast.LENGTH_SHORT).show()
+            }
+            dlg.dismiss()
+        })
+        col.addView(actions)
+        Views.prepareDialog(this, dlg, col)
+        dlg.show()
     }
 
     private fun realUrlState(): String =

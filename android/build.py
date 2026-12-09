@@ -129,8 +129,8 @@ def _read_manifest_version() -> tuple[str, str]:
     m_code = re.search(r'android:versionCode="([^"]+)"', text)
     m_name = re.search(r'android:versionName="([^"]+)"', text)
     return (
-        m_code.group(1) if m_code else "21",
-        m_name.group(1) if m_name else "2.1.5",
+        m_code.group(1) if m_code else "22",
+        m_name.group(1) if m_name else "2.1.6",
     )
 
 

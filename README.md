@@ -4,7 +4,7 @@
 
 **集 Cloudflare 优选 IP 与轻量化代理连接于一体的极简工具**
 
-[![Version](https://img.shields.io/badge/Version-v2.1.5-B0372B?style=flat-square)](https://github.com/thegeminisky/YunFanSpeed/releases/latest)
+[![Version](https://img.shields.io/badge/Version-v2.1.6-B0372B?style=flat-square)](https://github.com/thegeminisky/YunFanSpeed/releases/latest)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(arm64)-2E7D5B?style=flat-square)](#手机端云帆-app)
 [![APK Size](https://img.shields.io/badge/APK%20Size-~11.6%20MB-1C1A16?style=flat-square)](#核心优势)
 [![Core](https://img.shields.io/badge/Core-Xray--core%20%7C%20VLESS%20%26%20Hysteria%202-5B4B8A?style=flat-square)](#核心优势)
@@ -50,7 +50,7 @@
 ### 3. 零权限拍照 / 相册极速导入，原生支持 HWID
 - **拍照识别 + 相册选图，全程零隐私权限**：通过系统相机（`ACTION_IMAGE_CAPTURE` 临时缓存回传，识别后立即销毁）与系统相册选择器（Android 13+ 免权限）导入订阅二维码，无需声明相机或存储权限；内置多尺度双线性滤波，手机拍电脑屏幕产生的摩尔纹二维码也能轻松秒解。
 - **原生兼容 HWID 设备校验**：自动携带标准 `x-hwid` / `x-device-os` / `x-ver-os` / `x-device-model` 请求头，完美支持强制开启 HWID 校验的 Remnawave / Happ 等现代订阅面板；标识全程静默派生，不对界面暴露。
-- **连接策略改动即时生效**：切换节点、调整路由模式/域名策略/自定义规则、修改分应用代理勾选，或完成/撤销 CF 优选后，若当前已开启连接将自动平滑重连应用最新策略。
+- **连接策略改动即时生效**：切换节点、调整路由模式/域名策略/直连 DNS/自定义规则、修改分应用代理勾选，或完成/撤销 CF 优选后，若当前已开启连接将自动平滑重连应用最新策略。
 
 ### 4. 可掌控的高速资源更新与自动化版本核验
 - 每 168 小时（7 天）在首页状态卡右侧温和提示一次资源更新（其余时间显示订阅剩余天数），一键依次更新 **完整版分流规则（Loyalsoldier） → Cloudflare 最新 IP 段 → 订阅节点 → 客户端版本（严格经 VPN 节点核验）**。
@@ -72,7 +72,7 @@
 
 ## 快速上手（手机端）
 
-1. **安装应用**：下载并安装 `YunFanSpeed-2.1.5.apk`（支持 Android 8.0 及以上 arm64 机型）。
+1. **安装应用**：下载并安装 `YunFanSpeed-2.1.6.apk`（支持 Android 8.0 及以上 arm64 机型）。
 2. **导入订阅**：点击左上角三横杠打开抽屉 → **添加订阅**，点击「拍照识别二维码」调用系统相机拍摄或点击「从相册选取二维码」。
 3. **优选并连接**：回到首页，点击节点栏的 **CF 优选** 等待十余秒完成优化，随后点击中央朱砂印章 **启动连接** 即可畅享高速网络。
 

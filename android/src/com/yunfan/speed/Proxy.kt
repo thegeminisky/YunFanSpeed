@@ -1,15 +1,24 @@
 package com.yunfan.speed
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.URL
 import java.net.URLDecoder
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 
 /**
@@ -441,7 +450,7 @@ object ProxyStore {
                 connectTimeout = if (viaNode) 10_000 else 6_000
                 readTimeout = 15_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "YunFan/2.1.5")
+                setRequestProperty("User-Agent", "YunFan/2.1.6")
                 setRequestProperty("Accept", "*/*")
                 setRequestProperty("x-hwid", DeviceId.hwid(ctx))
                 setRequestProperty("x-device-os", DeviceId.osName())
@@ -744,21 +753,131 @@ object XrayConfig {
             LocalProxy.inbound(ctx)?.let { put(it) }
         }
 
+        val mode = RouteStore.mode(ctx)
+        val geo = GeoAssets.available(ctx)
+        val directDnsList = DirectDns.resolveForConfig(ctx)
+
         val outbounds = JSONArray().apply {
             put(proxy)
             put(JSONObject().apply {
                 put("tag", "direct")
                 put("protocol", "freedom")
+                put("streamSettings", JSONObject().apply {
+                    put("sockopt", JSONObject().apply {
+                        put("domainStrategy", "UseIPv4")
+                    })
+                })
             })
             put(JSONObject().apply {
                 put("tag", "block")
                 put("protocol", "blackhole")
             })
+            put(JSONObject().apply {
+                put("tag", "dns-out")
+                put("protocol", "dns")
+            })
         }
 
-        // local-http（本机代理入站）只放行「资源更新」会用到的域名，其余一律拒绝，
-        // 这样即便别的应用扫到这个端口也用不出什么名堂。
+        // 直连 DNS 负责解析：节点自身域名（防止引导死锁）+ 国内/私有域名（本地 CDN 毫秒级直连）
+        val directDomains = LinkedHashSet<String>()
+        if (node.host.isNotBlank() && !DirectDns.isIpLiteral(node.host)) {
+            directDomains.add("full:${node.host}")
+        }
+        val echDohHost = DirectDns.extractDohHost(ech)
+        if (echDohHost.isNotBlank() && !DirectDns.isIpLiteral(echDohHost)) {
+            directDomains.add("full:$echDohHost")
+        }
+        if (geo && mode != RouteStore.GLOBAL) {
+            directDomains.add("geosite:private")
+            if (mode != RouteStore.LAN) {
+                directDomains.add("geosite:cn")
+            }
+        }
+        if (mode == RouteStore.CUSTOM) {
+            for (r in RouteStore.rules(ctx)) {
+                if (r.outbound == "direct") {
+                    for (d in RouteStore.splitList(r.domains)) directDomains.add(d)
+                }
+            }
+        }
+
+        val dnsServers = JSONArray()
+        val directDnsIps = LinkedHashSet<String>()
+        val dohBootstrapDomains = LinkedHashSet<String>()
+        if (directDomains.isNotEmpty()) {
+            val domArr = JSONArray().apply { directDomains.forEach { put(it) } }
+            for (entry in directDnsList) {
+                if (entry.startsWith("https://", true)) {
+                    val localDoh = "https+local://" + entry.substring("https://".length)
+                    val host = try { URL(entry).host } catch (_: Exception) { "" }
+                    if (host.isNotBlank() && !DirectDns.isIpLiteral(host)) {
+                        dohBootstrapDomains.add("full:$host")
+                    }
+                    dnsServers.put(JSONObject().apply {
+                        put("address", localDoh)
+                        put("domains", domArr)
+                    })
+                } else {
+                    val (ip, port) = DirectDns.splitHostPort(entry)
+                    if (DirectDns.isIpv4(ip)) {
+                        directDnsIps.add(ip)
+                        dnsServers.put(JSONObject().apply {
+                            put("address", ip)
+                            put("port", port)
+                            put("domains", domArr)
+                        })
+                    }
+                }
+            }
+            if (dohBootstrapDomains.isNotEmpty()) {
+                val bootArr = JSONArray().apply { dohBootstrapDomains.forEach { put(it) } }
+                for (ip in DirectDns.resolveAuto(ctx)) {
+                    if (DirectDns.isIpv4(ip)) {
+                        directDnsIps.add(ip)
+                        dnsServers.put(JSONObject().apply {
+                            put("address", ip)
+                            put("port", 53)
+                            put("domains", bootArr)
+                        })
+                    }
+                }
+            }
+        }
+        // 海外/非直连域名统一经代理解析，杜绝 GFW 污染与本地 DNS 泄露
+        dnsServers.put(JSONObject().apply {
+            put("address", "1.1.1.1")
+            put("port", 53)
+        })
+        dnsServers.put(JSONObject().apply {
+            put("address", "8.8.8.8")
+            put("port", 53)
+        })
+
         val rules = JSONArray()
+        // 1. 拦截 TUN 入站全部 53 端口查询交由内置分流 DNS（dns-out）处理
+        rules.put(JSONObject().apply {
+            put("type", "field")
+            put("inboundTag", JSONArray().put("tun"))
+            put("port", "53")
+            put("outboundTag", "dns-out")
+        })
+        // 2. Xray 内部 DNS 自身发出的查询：直连 DNS IP 走 direct，其余（1.1.1.1 / 8.8.8.8）走 proxy
+        if (directDnsIps.isNotEmpty()) {
+            rules.put(JSONObject().apply {
+                put("type", "field")
+                put("inboundTag", JSONArray().put("dns-in"))
+                put("ip", JSONArray().apply { directDnsIps.forEach { put(it) } })
+                put("outboundTag", "direct")
+            })
+        }
+        rules.put(JSONObject().apply {
+            put("type", "field")
+            put("inboundTag", JSONArray().put("dns-in"))
+            put("outboundTag", "proxy")
+        })
+
+        // 3. local-http（本机代理入站）只放行「资源更新」会用到的域名，其余一律拒绝，
+        // 这样即便别的应用扫到这个端口也用不出什么名堂。
         val allow = JSONArray().apply {
             listOf(
                 "domain:github.com", "domain:githubusercontent.com", "domain:cloudflare.com",
@@ -788,7 +907,9 @@ object XrayConfig {
         return JSONObject().apply {
             put("log", JSONObject().put("loglevel", "warning"))
             put("dns", JSONObject().apply {
-                put("servers", JSONArray().put("1.1.1.1").put("8.8.8.8").put("223.5.5.5"))
+                put("tag", "dns-in")
+                put("queryStrategy", "UseIPv4")
+                put("servers", dnsServers)
             })
             put("inbounds", inbounds)
             put("outbounds", outbounds)
@@ -944,11 +1065,223 @@ data class RouteRule(
     }
 }
 
+/**
+ * 直连 DNS 管理与自动快速探测：
+ * - 支持用户在设置页自定义一个或多个国内直连 DNS（IPv4、IPv4:端口 或 https:// DoH）；
+ * - 留空（默认自动）时，并行 350ms 探测公共国内 DNS（119.29.29.29 / 223.5.5.5 / 114.114.114.114）与当前物理网卡 DNS，
+ *   择优选择真正可达的国内 DNS（规避部分运营商丢弃单点 223.5.5.5:53 导致的 3 秒超时与海外 CDN 污染），按网络档案缓存 60 秒。
+ */
+object DirectDns {
+    val DEFAULT_SERVERS = listOf("119.29.29.29", "223.5.5.5", "114.114.114.114")
+    private const val CACHE_TTL_MS = 60_000L
+
+    @Volatile
+    private var cacheEnvKey = ""
+    @Volatile
+    private var cacheAt = 0L
+    @Volatile
+    private var cacheList: List<String> = emptyList()
+    @Volatile
+    private var lastSummary = "119.29.29.29"
+
+    fun lastChosenSummary(): String = lastSummary
+
+    fun clearCache() {
+        cacheAt = 0L
+        cacheList = emptyList()
+    }
+
+    fun parseEntries(raw: String): List<String> =
+        raw.split('\n', '\r', ',', '，', ';', '；', ' ', '\t')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+    fun isIpv4(s: String): Boolean {
+        val parts = s.split('.')
+        if (parts.size != 4) return false
+        return parts.all { p ->
+            val v = p.toIntOrNull() ?: return false
+            v in 0..255 && p == v.toString()
+        }
+    }
+
+    fun isIpLiteral(s: String): Boolean {
+        val t = s.trim().removePrefix("[").removeSuffix("]")
+        return isIpv4(t) || t.contains(':')
+    }
+
+    fun splitHostPort(entry: String): Pair<String, Int> {
+        val i = entry.lastIndexOf(':')
+        if (i <= 0) return entry to 53
+        val host = entry.substring(0, i)
+        val port = entry.substring(i + 1).toIntOrNull() ?: return entry to 53
+        return host to port
+    }
+
+    fun isValidEntry(entry: String): Boolean {
+        if (entry.startsWith("https://", true)) {
+            return try {
+                val u = URL(entry)
+                u.protocol.equals("https", true) && !u.host.isNullOrBlank()
+            } catch (_: Exception) {
+                false
+            }
+        }
+        val (host, port) = splitHostPort(entry)
+        return isIpv4(host) && port in 1..65535
+    }
+
+    fun extractDohHost(ech: String): String {
+        val idx = ech.indexOf("https://", ignoreCase = true)
+        if (idx < 0) return ""
+        val urlStr = ech.substring(idx).substringBefore(' ').trim()
+        return try { URL(urlStr).host.orEmpty() } catch (_: Exception) { "" }
+    }
+
+    private fun isPrivateIpv4(ip: String): Boolean {
+        val p = ip.split('.').mapNotNull { it.toIntOrNull() }
+        if (p.size != 4) return false
+        return p[0] == 10 ||
+            p[0] == 127 ||
+            (p[0] == 192 && p[1] == 168) ||
+            (p[0] == 172 && p[1] in 16..31) ||
+            (p[0] == 100 && p[1] in 64..127)
+    }
+
+    private fun physicalDns(ctx: Context): List<String> {
+        val out = LinkedHashSet<String>()
+        try {
+            val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return emptyList()
+            val nets = cm.allNetworks.filter { n ->
+                val c = cm.getNetworkCapabilities(n) ?: return@filter false
+                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            }
+            val ordered = nets.sortedByDescending {
+                cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            }
+            for (n in ordered) {
+                val lp = cm.getLinkProperties(n) ?: continue
+                for (addr in lp.dnsServers) {
+                    if (addr is Inet4Address) {
+                        val ip = addr.hostAddress ?: continue
+                        if (!ip.startsWith("127.") && !ip.startsWith("10.0.0.")) out.add(ip)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return out.toList()
+    }
+
+    private fun probeUdp53(ctx: Context, ip: String, timeoutMs: Int = 350): Long {
+        var sock: DatagramSocket? = null
+        return try {
+            val s = DatagramSocket()
+            sock = s
+            bindPhysicalUdp(ctx, s)
+            s.soTimeout = timeoutMs
+            val idHi = ((System.nanoTime() shr 8) and 0xFF).toByte()
+            val idLo = (System.nanoTime() and 0xFF).toByte()
+            val query = byteArrayOf(
+                idHi, idLo, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x02, 'q'.code.toByte(), 'q'.code.toByte(),
+                0x03, 'c'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte(), 0x00,
+                0x00, 0x01, 0x00, 0x01
+            )
+            val addr = InetAddress.getByName(ip)
+            val t0 = System.nanoTime()
+            s.send(DatagramPacket(query, query.size, addr, 53))
+            val rxBuf = ByteArray(512)
+            val rx = DatagramPacket(rxBuf, rxBuf.size)
+            s.receive(rx)
+            val rtt = (System.nanoTime() - t0) / 1_000_000L
+            if (rx.length >= 12 && rxBuf[0] == idHi && rxBuf[1] == idLo && (rxBuf[2].toInt() and 0x80) != 0) {
+                rtt.coerceAtLeast(1L)
+            } else -1L
+        } catch (_: Throwable) {
+            -1L
+        } finally {
+            runCatching { sock?.close() }
+        }
+    }
+
+    private fun bindPhysicalUdp(ctx: Context, sock: DatagramSocket) {
+        try {
+            val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return
+            val nets = cm.allNetworks.filter { n ->
+                val c = cm.getNetworkCapabilities(n) ?: return@filter false
+                c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            }
+            val pick = nets.firstOrNull {
+                cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            } ?: nets.firstOrNull()
+            pick?.bindSocket(sock)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun resolveAuto(ctx: Context): List<String> {
+        val envKey = try { Strategy.netEnv(ctx).key } catch (_: Exception) { "" }
+        val now = System.currentTimeMillis()
+        if (cacheList.isNotEmpty() && cacheEnvKey == envKey && now - cacheAt < CACHE_TTL_MS) {
+            return cacheList
+        }
+        val candidates = LinkedHashSet<String>()
+        candidates.addAll(DEFAULT_SERVERS)
+        candidates.addAll(physicalDns(ctx))
+
+        val hits = Collections.synchronizedList(ArrayList<Pair<String, Long>>())
+        val latch = CountDownLatch(candidates.size)
+        for (ip in candidates) {
+            Thread {
+                try {
+                    val rtt = probeUdp53(ctx, ip, 350)
+                    if (rtt > 0) hits.add(ip to rtt)
+                } finally {
+                    latch.countDown()
+                }
+            }.start()
+        }
+        try {
+            latch.await(420, TimeUnit.MILLISECONDS)
+        } catch (_: Exception) {
+        }
+
+        val sorted = synchronized(hits) { hits.sortedBy { it.second } }
+        val pubHits = sorted.filter { !isPrivateIpv4(it.first) }.map { it.first }
+        val privHits = sorted.filter { isPrivateIpv4(it.first) }.map { it.first }
+        // 优先使用跨 Wi-Fi/5G 切换不失效的公共国内 DNS；仅当全部公共 UDP 53 被企业/校园网拦截时退回物理网卡 DNS
+        val chosen = when {
+            pubHits.isNotEmpty() -> pubHits.take(2)
+            privHits.isNotEmpty() -> privHits.take(2)
+            else -> DEFAULT_SERVERS
+        }
+        cacheEnvKey = envKey
+        cacheAt = System.currentTimeMillis()
+        cacheList = chosen
+        lastSummary = chosen.joinToString(",")
+        return chosen
+    }
+
+    fun resolveForConfig(ctx: Context): List<String> {
+        val custom = parseEntries(RouteStore.directDns(ctx)).filter { isValidEntry(it) }
+        if (custom.isNotEmpty()) {
+            lastSummary = custom.joinToString(",")
+            return custom
+        }
+        return resolveAuto(ctx)
+    }
+}
+
 object RouteStore {
     private const val P = "route_store"
     private const val K_MODE = "mode"
     private const val K_STRATEGY = "domain_strategy"
     private const val K_RULES = "custom_rules"
+    private const val K_DIRECT_DNS = "direct_dns"
 
     const val GLOBAL = "global"
     const val LAN = "lan"
@@ -963,10 +1296,19 @@ object RouteStore {
         ctx.getSharedPreferences(P, Context.MODE_PRIVATE).edit().putString(K_MODE, v).apply()
 
     fun strategy(ctx: Context): String = ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
-        .getString(K_STRATEGY, "AsIs") ?: "AsIs"
+        .getString(K_STRATEGY, "IPIfNonMatch") ?: "IPIfNonMatch"
 
     fun setStrategy(ctx: Context, v: String) =
         ctx.getSharedPreferences(P, Context.MODE_PRIVATE).edit().putString(K_STRATEGY, v).apply()
+
+    fun directDns(ctx: Context): String = ctx.getSharedPreferences(P, Context.MODE_PRIVATE)
+        .getString(K_DIRECT_DNS, "")?.trim().orEmpty()
+
+    fun setDirectDns(ctx: Context, v: String) {
+        val normalized = DirectDns.parseEntries(v).joinToString(", ")
+        ctx.getSharedPreferences(P, Context.MODE_PRIVATE).edit().putString(K_DIRECT_DNS, normalized).apply()
+        DirectDns.clearCache()
+    }
 
     fun rules(ctx: Context): MutableList<RouteRule> {
         val out = ArrayList<RouteRule>()
@@ -1022,7 +1364,11 @@ object RouteStore {
         "100.64.0.0/10", "169.254.0.0/16", "224.0.0.0/4"
     )
 
-    /** 生成 routing.rules。geo 资源缺失时自动退化为只绕过局域网，避免内核起不来。 */
+    /**
+     * 生成 routing.rules。
+     * 注意：Xray 同一条 rule 中的 domain 与 ip 是逻辑与（AND）关系，因此域名规则与 IP 规则必须拆分为独立条目（OR）。
+     * geo 资源缺失时自动退化为只绕过局域网，避免内核起不来。
+     */
     fun buildRules(ctx: Context): JSONArray {
         val out = JSONArray()
         val geo = GeoAssets.available(ctx)
@@ -1039,14 +1385,19 @@ object RouteStore {
             })
         }
 
-        // DNS 必须直连，否则每次域名解析都要绕一圈代理
-        rule("direct", emptyList(), listOf("223.5.5.5"), "53")
-
         when (mode) {
             GLOBAL -> Unit
-            LAN -> rule("direct", emptyList(), PRIVATE_IPS.toList())
+            LAN -> {
+                if (geo) {
+                    rule("direct", listOf("geosite:private"), emptyList())
+                    rule("direct", emptyList(), listOf("geoip:private"))
+                } else {
+                    rule("direct", emptyList(), PRIVATE_IPS.toList())
+                }
+            }
             MAINLAND -> if (geo) {
-                rule("direct", listOf("geosite:cn"), listOf("geoip:cn"))
+                rule("direct", listOf("geosite:cn"), emptyList())
+                rule("direct", emptyList(), listOf("geoip:cn"))
             } else {
                 rule("direct", emptyList(), PRIVATE_IPS.toList())
             }
@@ -1054,18 +1405,26 @@ object RouteStore {
                 for (r in rules(ctx)) {
                     val d = splitList(r.domains)
                     val i = splitList(r.ips)
-                    rule(
-                        when (r.outbound) {
-                            "direct" -> "direct"
-                            "block" -> "block"
-                            else -> "proxy"
-                        }, d, i, r.ports.trim()
-                    )
+                    val tag = when (r.outbound) {
+                        "direct" -> "direct"
+                        "block" -> "block"
+                        else -> "proxy"
+                    }
+                    val port = r.ports.trim()
+                    // 自定义规则同时填了域名与 IP 时按逻辑或拆成两条，避免踩中 Xray 同条目 AND 陷阱
+                    if (d.isNotEmpty() && i.isNotEmpty()) {
+                        rule(tag, d, emptyList(), port)
+                        rule(tag, emptyList(), i, port)
+                    } else {
+                        rule(tag, d, i, port)
+                    }
                 }
             }
             else -> if (geo) {
-                rule("direct", listOf("geosite:private"), listOf("geoip:private"))
-                rule("direct", listOf("geosite:cn"), listOf("geoip:cn"))
+                rule("direct", listOf("geosite:private"), emptyList())
+                rule("direct", emptyList(), listOf("geoip:private"))
+                rule("direct", listOf("geosite:cn"), emptyList())
+                rule("direct", emptyList(), listOf("geoip:cn"))
             } else {
                 rule("direct", emptyList(), PRIVATE_IPS.toList())
             }
@@ -1073,7 +1432,7 @@ object RouteStore {
         return out
     }
 
-    private fun splitList(s: String): List<String> =
+    internal fun splitList(s: String): List<String> =
         s.split('\n', '\r', ',', '，', ' ')
             .map { it.trim() }
             .filter { it.isNotEmpty() }
