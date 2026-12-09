@@ -441,7 +441,7 @@ object ProxyStore {
                 connectTimeout = if (viaNode) 10_000 else 6_000
                 readTimeout = 15_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "YunFan/2.1.0")
+                setRequestProperty("User-Agent", "YunFan/2.1.1")
                 setRequestProperty("Accept", "*/*")
                 setRequestProperty("x-hwid", DeviceId.hwid(ctx))
                 setRequestProperty("x-device-os", DeviceId.osName())
@@ -1172,12 +1172,14 @@ object Replacer {
                     fallback != null -> { ProxyStore.setOverride(ctx, x.name, fallback); n++ }
                 }
             }
+            if (n > 0) VpnController.restartIfNodeChanged(ctx)
             return if (n > 0) "双路最优 → $n 个 CF 节点" else ""
         }
         val ip = hkIp ?: stlIp ?: best?.ip ?: return ""
         for (x in nodes) if (x.isCfCapable()) {
             ProxyStore.setOverride(ctx, x.name, ip); n++
         }
+        if (n > 0) VpnController.restartIfNodeChanged(ctx)
         return if (n > 0) "优选 IP → $n 个 CF 节点" else ""
     }
 

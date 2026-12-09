@@ -9,7 +9,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.widget.Toast
 import go.Seq
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
@@ -45,7 +48,7 @@ object CoreInit {
     }
 }
 
-/** 连接控制：给界面用的薄封装。 */
+/** 连接控制：给界面用的薄封装（支持策略变更自动重连与快速操作防抖合并）。 */
 object VpnController {
     const val ACTION_START = "com.yunfan.speed.START"
     const val ACTION_STOP = "com.yunfan.speed.STOP"
@@ -53,17 +56,79 @@ object VpnController {
     @Volatile
     var connecting = false
 
+    private val main = Handler(Looper.getMainLooper())
+    private var pendingTask: Runnable? = null
+    private var lastToast: Toast? = null
+
     fun isRunning(): Boolean = YunFanVpnService.running
 
     fun start(ctx: Context) {
+        cancelPendingRestart()
         connecting = true
-        val i = Intent(ctx, YunFanVpnService::class.java).setAction(ACTION_START)
-        if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+        val app = ctx.applicationContext
+        val i = Intent(app, YunFanVpnService::class.java).setAction(ACTION_START)
+        if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i) else app.startService(i)
     }
 
     fun stop(ctx: Context) {
+        cancelPendingRestart()
         connecting = false
-        ctx.startService(Intent(ctx, YunFanVpnService::class.java).setAction(ACTION_STOP))
+        val app = ctx.applicationContext
+        app.startService(Intent(app, YunFanVpnService::class.java).setAction(ACTION_STOP))
+    }
+
+    /** 若当前 VPN 正在运行或连接中，按最新连接策略自动重连生效（支持短防抖合并连续勾选）。 */
+    fun restartIfActive(ctx: Context, toastMsg: String = "", debounceMs: Long = 0L) {
+        if (!isRunning() && !connecting) return
+        val app = ctx.applicationContext
+        main.post {
+            pendingTask?.let { main.removeCallbacks(it) }
+            val task = Runnable {
+                pendingTask = null
+                if (!isRunning() && !connecting) return@Runnable
+                RunLog.add("连接策略已变更，自动重连应用新配置")
+                start(app)
+                if (toastMsg.isNotBlank()) showSingleToast(app, toastMsg)
+            }
+            if (debounceMs <= 0L) {
+                task.run()
+            } else {
+                pendingTask = task
+                main.postDelayed(task, debounceMs)
+            }
+        }
+    }
+
+    /** 仅当 VPN 运行中且当前选中节点实际出站参数发生变化时自动重连（用于优选/撤销优选/订阅更新）。 */
+    fun restartIfNodeChanged(ctx: Context, toastMsg: String = "") {
+        if (!isRunning() && !connecting) return
+        val activeSig = YunFanVpnService.activeNodeSig
+        val nextSig = ProxyStore.selected(ctx)?.signature().orEmpty()
+        if (nextSig.isNotBlank() && nextSig != activeSig) {
+            restartIfActive(ctx, toastMsg, debounceMs = 0L)
+        }
+    }
+
+    /** 离开设置/分应用页时立即触发尚未到期的防抖重连，保证退出即生效。 */
+    fun flushPendingRestart() {
+        main.post {
+            val task = pendingTask ?: return@post
+            main.removeCallbacks(task)
+            pendingTask = null
+            task.run()
+        }
+    }
+
+    private fun cancelPendingRestart() {
+        main.post {
+            pendingTask?.let { main.removeCallbacks(it) }
+            pendingTask = null
+        }
+    }
+
+    private fun showSingleToast(app: Context, msg: String) {
+        lastToast?.cancel()
+        lastToast = Toast.makeText(app, msg, Toast.LENGTH_SHORT).also { it.show() }
     }
 }
 
@@ -143,7 +208,9 @@ class YunFanVpnService : VpnService() {
             }.joinToString("+")
             val pqTag = if (pqFlags.isNotEmpty()) " [$pqFlags]" else ""
             RunLog.add("node: ${node.name} (${node.net}/${node.security})$pqTag")
-            RunLog.add("route: ${RouteStore.modeLabel(RouteStore.mode(this))} · ${RouteStore.strategy(this)}" +
+            val perAppLog = if (!AppProxy.enabled(this)) "off"
+            else (if (AppProxy.bypassMode(this)) "bypass" else "proxy") + "(${AppProxy.selected(this).size})"
+            RunLog.add("route: ${RouteStore.modeLabel(RouteStore.mode(this))} · ${RouteStore.strategy(this)} · per-app:$perAppLog" +
                     if (!GeoAssets.available(this)) " · geo 资源缺失，已退化为局域网直连" else "")
 
             if (VpnService.prepare(this) != null) RunLog.add("VPN 权限未授予：需要用户确认一次")

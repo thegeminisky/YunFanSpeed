@@ -509,15 +509,15 @@ class MainActivity : Activity() {
             first = false
             parent.addView(v)
         }
-        append(makeChip(node.net, CHIP_TRANSPORT))
-        val echOn = node.hasEch
-        if (node.security.isNotBlank() && node.security != "none") {
-            val secLabel = if (echOn) "${node.security}·ech" else node.security
-            append(makeChip(secLabel, CHIP_SECURITY))
-        } else if (echOn) {
-            append(makeChip("ech", CHIP_SECURITY))
+        val sec = node.security.trim()
+        val isPqLabel = sec.equals("tls", true) || sec.equals("reality", true) || node.hasPq
+        if (isPqLabel) {
+            append(makeChip("后量子加密", CHIP_PQ))
+        } else if (sec.isNotBlank() && !sec.equals("none", true)) {
+            append(makeChip(sec, CHIP_SECURITY))
         }
-        if (node.hasPq) append(makeChip("PQ", CHIP_PQ))
+        append(makeChip(node.net, CHIP_TRANSPORT))
+        if (node.hasEch) append(makeChip("ech", CHIP_SECURITY))
         if (replaced) append(makeChip("已优选", CHIP_PREFERRED, solid = true))
     }
 
@@ -694,7 +694,8 @@ class MainActivity : Activity() {
         chipsKey = ""
         refreshList()
         refreshState()
-        toast("已撤销 $n 个节点的优选")
+        VpnController.restartIfNodeChanged(this)
+        toast(if (VpnController.isRunning() || VpnController.connecting) "已撤销 $n 个节点的优选并重连" else "已撤销 $n 个节点的优选")
     }
 
     override fun onBackPressed() {

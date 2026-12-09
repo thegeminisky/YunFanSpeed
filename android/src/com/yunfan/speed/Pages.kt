@@ -126,6 +126,11 @@ class AppListActivity : Activity() {
         NavTransition.close(this)
     }
 
+    override fun onPause() {
+        super.onPause()
+        VpnController.flushPendingRestart()
+    }
+
     override fun onBackPressed() {
         if (::menu.isInitialized && menu.isOpen()) menu.toggle(false) else super.onBackPressed()
     }
@@ -192,7 +197,10 @@ class AppListActivity : Activity() {
         ))
         val sw = android.widget.Switch(this).apply {
             isChecked = AppProxy.enabled(this@AppListActivity)
-            setOnCheckedChangeListener { _, v -> AppProxy.setEnabled(this@AppListActivity, v) }
+            setOnCheckedChangeListener { _, v ->
+                AppProxy.setEnabled(this@AppListActivity, v)
+                VpnController.restartIfActive(this@AppListActivity, "已应用分应用代理并重连", debounceMs = 250L)
+            }
             Ink.tintSwitch(this)
         }
         swRow.addView(sw)
@@ -209,7 +217,10 @@ class AppListActivity : Activity() {
         ))
         val modeSw = android.widget.Switch(this).apply {
             isChecked = AppProxy.bypassMode(this@AppListActivity)
-            setOnCheckedChangeListener { _, v -> AppProxy.setBypassMode(this@AppListActivity, v) }
+            setOnCheckedChangeListener { _, v ->
+                AppProxy.setBypassMode(this@AppListActivity, v)
+                VpnController.restartIfActive(this@AppListActivity, "已应用分应用模式并重连", debounceMs = 250L)
+            }
             Ink.tintSwitch(this)
         }
         modeRow.addView(modeSw)
@@ -365,6 +376,7 @@ class AppListActivity : Activity() {
                     AppProxy.setSelected(this@AppListActivity, selected)
                     applyChecked(created, nowChecked)
                     refreshCount()
+                    VpnController.restartIfActive(this@AppListActivity, "已应用分应用设置并重连", debounceMs = 450L)
                 }
                 created
             }
@@ -400,6 +412,11 @@ class PrefsActivity : Activity() {
     override fun finish() {
         super.finish()
         NavTransition.close(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        VpnController.flushPendingRestart()
     }
 
     override fun onBackPressed() {
@@ -602,10 +619,20 @@ class PrefsActivity : Activity() {
             setPadding(0, Ink.dp(this@PrefsActivity, 10f), 0, Ink.dp(this@PrefsActivity, 10f))
             background = Ink.ripple(Ink.roundRect(this@PrefsActivity, 0x00FFFFFF, 10f))
             setOnClickListener {
-                if (dots === modeDots) RouteStore.setMode(this@PrefsActivity, key)
-                else RouteStore.setStrategy(this@PrefsActivity, key)
+                val changed = if (dots === modeDots) {
+                    val prev = RouteStore.mode(this@PrefsActivity)
+                    RouteStore.setMode(this@PrefsActivity, key)
+                    prev != key
+                } else {
+                    val prev = RouteStore.strategy(this@PrefsActivity)
+                    RouteStore.setStrategy(this@PrefsActivity, key)
+                    prev != key
+                }
                 refreshDots(dots, key)
                 refreshCustom()
+                if (changed) {
+                    VpnController.restartIfActive(this@PrefsActivity, "路由策略已生效，正在重连")
+                }
             }
         }
         // 双环单选指示器
@@ -699,6 +726,9 @@ class PrefsActivity : Activity() {
                         list.removeAt(i)
                         RouteStore.setRules(this@PrefsActivity, list)
                         refreshCustom()
+                        if (RouteStore.mode(this@PrefsActivity) == RouteStore.CUSTOM) {
+                            VpnController.restartIfActive(this@PrefsActivity, "自定义规则已生效，正在重连")
+                        }
                     }
                 }
             })
@@ -715,6 +745,9 @@ class PrefsActivity : Activity() {
             if (index != null && index in cur.indices) cur[index] = r else cur.add(r)
             RouteStore.setRules(this, cur)
             refreshCustom()
+            if (RouteStore.mode(this) == RouteStore.CUSTOM) {
+                VpnController.restartIfActive(this, "自定义规则已生效，正在重连")
+            }
         }.show()
     }
 

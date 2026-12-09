@@ -208,6 +208,7 @@ object UpdateFlow {
 
         private fun run() {
             val alreadyConnected = VpnController.isRunning()
+            var geoUpdated = false
             try {
                 if (alreadyConnected) {
                     setConn("连接：复用当前节点", Ink.JADE)
@@ -242,6 +243,7 @@ object UpdateFlow {
                         }
                         setProgress(0.54f)
                         if (dlRes.first) {
+                            geoUpdated = true
                             setStep(0, StepState.OK, "已更新到 $latest")
                         } else {
                             setStep(0, StepState.FAIL, dlRes.second)
@@ -321,6 +323,12 @@ object UpdateFlow {
                     setConn("连接：正在断开临时节点…", Ink.INK2)
                     VpnController.stop(app)
                     awaitStopped(6_000)
+                } else if (alreadyConnected && VpnController.isRunning()) {
+                    if (geoUpdated) {
+                        VpnController.restartIfActive(app)
+                    } else {
+                        VpnController.restartIfNodeChanged(app)
+                    }
                 }
                 if (okAll) ProxyStore.setNoticeLast(app, System.currentTimeMillis())
                 progress = 1f

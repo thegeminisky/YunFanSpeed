@@ -429,6 +429,7 @@ class QrActivity : Activity(), SurfaceHolder.Callback, Camera.PreviewCallback {
                 toast("链接解析失败"); handled = false; return
             }
             ProxyStore.saveNodes(this, list)
+            VpnController.restartIfNodeChanged(this, "节点已更新并重连")
             finish()
             return
         }
@@ -445,6 +446,7 @@ class QrActivity : Activity(), SurfaceHolder.Callback, Camera.PreviewCallback {
         Thread {
             ProxyStore.prefs(this).edit().putString("sub_url", url).apply()
             val r = ProxyStore.fetchSubscription(this, url, force = true)
+            if (r.ok) VpnController.restartIfNodeChanged(this)
             ui.post {
                 toast(if (r.ok) r.message else "${r.message}\n可重新扫码或从相册选取")
                 if (r.ok) finish() else {
