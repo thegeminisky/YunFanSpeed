@@ -456,10 +456,6 @@ class MainActivity : Activity() {
             ).apply { rightMargin = Ink.dp(this@MainActivity, 9f) })
 
             val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val topLine = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
             val name = Views.text(
                 this, n.name, Ink.T_ROW,
                 if (selected) Ink.SEAL else Ink.INK,
@@ -468,19 +464,7 @@ class MainActivity : Activity() {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }
-            topLine.addView(name, LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ))
-
-            val lat = Views.ms(this, null)
-            latencyViews[n.key] = lat
-            applyLatency(lat, n)
-            topLine.addView(lat, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                leftMargin = Ink.dp(this@MainActivity, 8f)
-            })
-            content.addView(topLine, LinearLayout.LayoutParams(
+            content.addView(name, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
 
@@ -497,6 +481,16 @@ class MainActivity : Activity() {
             ))
 
             row.addView(content, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+            val lat = Views.ms(this, null)
+            latencyViews[n.key] = lat
+            applyLatency(lat, n)
+            row.addView(lat, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                leftMargin = Ink.dp(this@MainActivity, 8f)
+                gravity = Gravity.CENTER_VERTICAL
+            })
             listBox.addView(row, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
