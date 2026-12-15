@@ -141,8 +141,8 @@ class AppListActivity : Activity() {
         iconPlaceholder = Ink.roundRect(this, Ink.PAPER_SUB, 8f)
         val warm = AppListCache.peek()
         if (warm != null) {
-            all = warm
-            shown = warm
+            all = sortEntries(warm)
+            shown = all
             loading = false
         }
         setContentView(buildUi())
@@ -150,12 +150,20 @@ class AppListActivity : Activity() {
         if (warm == null) {
             AppListCache.loadAsync(this) { list ->
                 if (isFinishing || isDestroyed) return@loadAsync
-                all = list
+                all = sortEntries(list)
                 loading = false
                 applyFilter()
                 refreshCount()
             }
         }
+    }
+
+    private fun sortEntries(list: List<AppListCache.Entry>): List<AppListCache.Entry> {
+        if (selected.isEmpty()) return list
+        return list.sortedWith(
+            compareByDescending<AppListCache.Entry> { selected.contains(it.pkg) }
+                .thenBy { it.labelLower }
+        )
     }
 
     private fun applyFilter() {
