@@ -111,7 +111,6 @@ YunFanSpeed/
 ├─ cfspeed/                 # 电脑端 Python 命令行测速工具（纯标准库）
 ├─ cfst_tool.cmd            # Windows 电脑端一键启动器
 ├─ ip.txt                   # Cloudflare 官方 IPv4 网段列表
-├─ khan-node/               # 极轻量纯 Go 3x-ui Multi-Node 协议适配器（零第三方依赖）
 ├─ tools/decrypt_log.py     # .yflog 加密日志本地解密工具（依赖本机 openssl）
 └─ docs/screenshots/        # 客户端界面预览图
 ```

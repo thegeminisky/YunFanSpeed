@@ -44,7 +44,9 @@ keys/*.pem
 # 订阅明文/Base64 导出文件（含节点凭据，严禁提交）
 sub*.txt
 
+# 本地运维与私有基础设施目录（仅本地维护，勿提交）
+infra/
+
 # 本地调试产物
 build/
 tmp/
-khan-node/build/
