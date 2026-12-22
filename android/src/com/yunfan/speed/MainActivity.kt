@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private var lastCardState = -1
     private var lastExpireWarn: Boolean? = null
     private var lastListSig = ""
+    private var lastListVer = ""
     private lateinit var connectBtn: ConnectButton
     private lateinit var listBox: LinearLayout
     private lateinit var cfPill: FillPill
@@ -368,7 +369,8 @@ class MainActivity : Activity() {
         if (node != null) {
             val replaced = ProxyStore.effectiveOverrides(this)[node.name] != null
             val echOn = node.hasEch
-            nodeName.text = node.name
+            val shownName = ProxyStore.displayName(this, node.name)
+            if (nodeName.text != shownName) nodeName.text = shownName
             val key = "${node.name}|${node.net}|${node.security}|$echOn|${node.hasPq}|$replaced"
             if (key != chipsKey) {
                 chipsKey = key
@@ -381,6 +383,13 @@ class MainActivity : Activity() {
             cardChips.removeAllViews()
             chipsKey = ""
         }
+
+        // 后台订阅更新完成或自然倒计时跨天时，自动刷新下方节点列表保持与顶部状态卡同步
+        val listVer = "${ProxyStore.updateTime(this)}|${ProxyStore.expireLabel(this)}"
+        if (listVer != lastListVer) {
+            lastListVer = listVer
+            refreshList()
+        }
     }
 
     private fun refreshList() {
@@ -388,8 +397,9 @@ class MainActivity : Activity() {
         val sel = ProxyStore.selectedIndex(this)
         val ov = ProxyStore.effectiveOverrides(this)
         syncPill(ov.isNotEmpty())
+        val expLabel = ProxyStore.expireLabel(this)
         val sig = buildString {
-            append(sel).append('|').append(Latency.display.ordinal).append('|')
+            append(sel).append('|').append(Latency.display.ordinal).append('|').append(expLabel).append('|')
             for (n in nodes) {
                 append(n.key).append(':').append(ov[n.name].orEmpty())
                     .append(':').append(n.hasEch).append(':').append(n.hasPq).append(';')
@@ -438,7 +448,7 @@ class MainActivity : Activity() {
                     refreshState()
                     if ((VpnController.isRunning() || VpnController.connecting) && i != prevIdx) {
                         VpnController.start(this@MainActivity)
-                        toast("已切换至 ${n.name}")
+                        toast("已切换至 ${ProxyStore.displayName(this@MainActivity, n.name)}")
                     }
                 }
             }
@@ -457,7 +467,7 @@ class MainActivity : Activity() {
 
             val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val name = Views.text(
-                this, n.name, Ink.T_ROW,
+                this, ProxyStore.displayName(this, n.name), Ink.T_ROW,
                 if (selected) Ink.SEAL else Ink.INK,
                 if (selected) Ink.serifBold else Ink.serif, 0.02f
             ).apply {

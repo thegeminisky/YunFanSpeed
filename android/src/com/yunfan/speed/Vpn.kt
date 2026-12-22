@@ -268,6 +268,8 @@ class YunFanVpnService : VpnService() {
         // 自身默认排除在 VPN 之外，否则内核自己的出站会绕回 TUN
         val self = packageName
         val perApp = AppProxy.enabled(this)
+        val bypass = AppProxy.bypassMode(this)
+        val autoAdded = if (perApp && !bypass) AppProxy.syncGoogleDepsIfNeeded(this) else emptyList()
         val apps = AppProxy.selected(this)
         if (!perApp || apps.isEmpty()) {
             try {
@@ -275,12 +277,28 @@ class YunFanVpnService : VpnService() {
             } catch (_: PackageManager.NameNotFoundException) {
             }
         } else {
-            val bypass = AppProxy.bypassMode(this)
             val set = HashSet(apps)
             if (bypass) set.add(self) else set.remove(self)
+            var applied = 0
+            val missing = ArrayList<String>()
             for (p in set) {
                 try {
                     if (bypass) b.addDisallowedApplication(p) else b.addAllowedApplication(p)
+                    applied++
+                } catch (_: PackageManager.NameNotFoundException) {
+                    missing.add(p)
+                }
+            }
+            if (autoAdded.isNotEmpty()) {
+                RunLog.add("分应用自动一并勾选：${autoAdded.joinToString(",")}")
+            }
+            if (missing.isNotEmpty()) {
+                RunLog.add("分应用未找到包：${missing.joinToString(",")}")
+            }
+            // 代理模式下若全部包均放行失败，establish 会退化为全局接管，兜底排除自身防止回环
+            if (!bypass && applied == 0) {
+                try {
+                    b.addDisallowedApplication(self)
                 } catch (_: PackageManager.NameNotFoundException) {
                 }
             }

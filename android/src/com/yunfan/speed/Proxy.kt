@@ -217,12 +217,39 @@ object ProxyStore {
         return out
     }
 
-    /** 换订阅时保留优选 IP（按节点名沿用），并尽量保持当前选中的节点。 */
+    private val EXPIRE_TAG_RE = Regex("(?:剩余\\s*\\d+\\s*天(?:到期)?|不足\\s*1\\s*天到期|已到期)")
+    private val EXPIRE_SUFFIX_RE = Regex("\\s*[|｜·\\-]?\\s*⏳?\\s*(?:剩余\\s*\\d+\\s*天(?:到期)?|不足\\s*1\\s*天到期|已到期)\\s*$")
+
+    /** 剥离面板拼在节点名末尾的静态倒计时后缀（如 "|⏳剩余93天到期"），用于更新订阅时稳定匹配节点。 */
+    private fun baseName(rawName: String): String = EXPIRE_SUFFIX_RE.replace(rawName, "").trim()
+
+    /** 节点展示名：若订阅带有到期时间戳，将节点名中的静态倒计时实时同步为当前剩余天数，与首页状态卡统一。 */
+    fun displayName(ctx: Context, rawName: String): String {
+        val label = expireLabel(ctx)
+        if (label.isEmpty() || !EXPIRE_TAG_RE.containsMatchIn(rawName)) return rawName
+        return EXPIRE_TAG_RE.replace(rawName, label)
+    }
+
+    /** 换订阅时保留优选 IP（按节点名沿用，倒计时天数变化时按基础名迁移），并尽量保持当前选中的节点。 */
     fun saveNodes(ctx: Context, list: List<Node>) {
         val p = prefs(ctx)
-        val oldName = nodes(ctx).getOrNull(selectedIndex(ctx))?.name
+        val oldList = nodes(ctx)
+        val oldName = oldList.getOrNull(selectedIndex(ctx))?.name
         val ov = overrides(ctx)
-        ov.keys.retainAll(list.map { it.name }.toSet())
+        val newNames = list.map { it.name }.toSet()
+        // 节点名仅因面板倒计时天数变化（如 "odinA01|⏳剩余93天到期" -> "odinA01|⏳剩余86天到期"）时，迁移旧优选覆盖
+        val oldByBase = HashMap<String, String>()
+        for (o in oldList) {
+            val b = baseName(o.name)
+            if (b.isNotEmpty()) oldByBase.putIfAbsent(b, o.name)
+        }
+        for (n in list) {
+            if (ov.containsKey(n.name)) continue
+            val prevName = oldByBase[baseName(n.name)] ?: continue
+            if (prevName in newNames) continue
+            ov[prevName]?.let { ov[n.name] = it }
+        }
+        ov.keys.retainAll(newNames)
         // 换订阅后同名节点可能已变更为非 CF 端口直连节点，残留覆盖必须一并清掉
         val byName = list.associateBy { it.name }
         ov.keys.removeAll { byName[it]?.isCfCapable() != true }
@@ -232,7 +259,11 @@ object ProxyStore {
 
         var idx = 0
         if (oldName != null) {
-            val i = list.indexOfFirst { it.name == oldName }
+            var i = list.indexOfFirst { it.name == oldName }
+            if (i < 0) {
+                val oldBase = baseName(oldName)
+                if (oldBase.isNotEmpty()) i = list.indexOfFirst { baseName(it.name) == oldBase }
+            }
             if (i >= 0) idx = i
         }
         p.edit().putString(K_RAW, arr.toString())
@@ -450,7 +481,7 @@ object ProxyStore {
                 connectTimeout = if (viaNode) 10_000 else 6_000
                 readTimeout = 15_000
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "YunFan/2.1.6")
+                setRequestProperty("User-Agent", "YunFan/2.1.7")
                 setRequestProperty("Accept", "*/*")
                 setRequestProperty("x-hwid", DeviceId.hwid(ctx))
                 setRequestProperty("x-device-os", DeviceId.osName())
@@ -1498,6 +1529,72 @@ object AppProxy {    private const val P = "app_proxy"
 
     fun setSelected(ctx: Context, set: Set<String>) =
         ctx.getSharedPreferences(P, Context.MODE_PRIVATE).edit().putStringSet("apps", set).apply()
+
+    fun showSystem(ctx: Context) =
+        ctx.getSharedPreferences(P, Context.MODE_PRIVATE).getBoolean("show_system", false)
+
+    fun setShowSystem(ctx: Context, v: Boolean) =
+        ctx.getSharedPreferences(P, Context.MODE_PRIVATE).edit().putBoolean("show_system", v).apply()
+
+    fun gmsManualOff(ctx: Context) =
+        ctx.getSharedPreferences(P, Context.MODE_PRIVATE).getBoolean("gms_manual_off", false)
+
+    fun setGmsManualOff(ctx: Context, v: Boolean) =
+        ctx.getSharedPreferences(P, Context.MODE_PRIVATE).edit().putBoolean("gms_manual_off", v).apply()
+
+    /** Google / Gemini 等应用的登录令牌刷新、账号校验与推送长连（5228）由 GMS / GSF 系统服务代发。 */
+    val GOOGLE_DEPS = listOf("com.google.android.gms", "com.google.android.gsf")
+
+    fun isGoogleApp(pkg: String): Boolean =
+        pkg !in GOOGLE_DEPS &&
+                (pkg.startsWith("com.google.") || pkg == "com.android.vending" || pkg == "com.android.chrome")
+
+    /** 返回本机实际已安装的 Google 依赖系统服务包名列表。 */
+    fun installedGoogleDeps(ctx: Context): List<String> {
+        val pm = ctx.packageManager
+        return GOOGLE_DEPS.filter { pkg ->
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    pm.getPackageInfo(pkg, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(pkg, 0)
+                }
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+    }
+
+    /** 取得包的可读应用名，用于提示用户一并勾选了哪些系统服务。 */
+    fun appLabel(ctx: Context, pkg: String): String = try {
+        val pm = ctx.packageManager
+        val ai = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            pm.getApplicationInfo(pkg, android.content.pm.PackageManager.ApplicationInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getApplicationInfo(pkg, 0)
+        }
+        ai.loadLabel(pm)?.toString()?.trim().orEmpty().ifBlank { pkg }
+    } catch (_: Throwable) {
+        pkg
+    }
+
+    /**
+     * 代理模式下若已勾选 Google 系应用且用户未手动取消过 GMS，自动将本机已安装的 Google Play 服务
+     * 显式写入已选列表（覆盖升级前的旧配置），返回本次新增的包名列表。
+     */
+    fun syncGoogleDepsIfNeeded(ctx: Context): List<String> {
+        if (bypassMode(ctx) || gmsManualOff(ctx)) return emptyList()
+        val cur = selected(ctx)
+        if (cur.none { isGoogleApp(it) }) return emptyList()
+        val missing = installedGoogleDeps(ctx).filter { it !in cur }
+        if (missing.isEmpty()) return emptyList()
+        cur.addAll(missing)
+        setSelected(ctx, cur)
+        return missing
+    }
 }
 
 /** 测速结束后，将优选 IP 写入支持 Cloudflare 代理的节点。 */

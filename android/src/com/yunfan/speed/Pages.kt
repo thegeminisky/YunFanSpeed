@@ -37,7 +37,8 @@ private object AppListCache {
         val label: String,
         val labelLower: String,
         val pkg: String,
-        val appInfo: ApplicationInfo
+        val appInfo: ApplicationInfo,
+        val noLauncher: Boolean = false
     )
 
     private const val TTL_MS = 60_000L
@@ -47,16 +48,23 @@ private object AppListCache {
 
     @Volatile private var cached: List<Entry>? = null
     @Volatile private var cachedAt = 0L
+    @Volatile private var cachedSystem = false
 
-    fun peek(): List<Entry>? {
+    fun peek(includeSystem: Boolean): List<Entry>? {
         val list = cached ?: return null
+        if (cachedSystem != includeSystem) return null
         return if (System.currentTimeMillis() - cachedAt <= TTL_MS) list else null
     }
 
     fun icon(pkg: String): Drawable? = icons.get(pkg)
 
-    fun loadAsync(ctx: Context, onLoaded: (List<Entry>) -> Unit) {
+    /**
+     * 默认只列出有桌面图标的应用；includeSystem 时额外列出无桌面图标的系统组件（Google Play 服务、WebView 等）。
+     * 已勾选的系统组件始终保留在列表中，确保关闭「显示系统应用」后依然可见、可取消。
+     */
+    fun loadAsync(ctx: Context, includeSystem: Boolean, pinned: Set<String>, onLoaded: (List<Entry>) -> Unit) {
         val app = ctx.applicationContext
+        val pinnedCopy = HashSet(pinned)
         ioExec.execute {
             val pm = app.packageManager
             val self = app.packageName
@@ -82,11 +90,34 @@ private object AppListCache {
                 } catch (_: Throwable) {
                     ""
                 }.ifBlank { pkg }
-                list.add(Entry(label, label.lowercase(), pkg, ai))
+                list.add(Entry(label, label.lowercase(), pkg, ai, noLauncher = false))
+            }
+            val installed: List<ApplicationInfo> = try {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getInstalledApplications(0)
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            for (ai in installed) {
+                val pkg = ai.packageName ?: continue
+                if (pkg == self || pkg in seen) continue
+                if (!includeSystem && pkg !in pinnedCopy) continue
+                seen.add(pkg)
+                val label = try {
+                    ai.loadLabel(pm)?.toString()?.trim().orEmpty()
+                } catch (_: Throwable) {
+                    ""
+                }.ifBlank { pkg }
+                list.add(Entry(label, label.lowercase(), pkg, ai, noLauncher = true))
             }
             list.sortBy { it.labelLower }
             cached = list
             cachedAt = System.currentTimeMillis()
+            cachedSystem = includeSystem
             main.post { onLoaded(list) }
         }
     }
@@ -137,25 +168,54 @@ class AppListActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val synced = AppProxy.syncGoogleDepsIfNeeded(this)
         selected.addAll(AppProxy.selected(this))
         iconPlaceholder = Ink.roundRect(this, Ink.PAPER_SUB, 8f)
-        val warm = AppListCache.peek()
-        if (warm != null) {
+        val warm = AppListCache.peek(AppProxy.showSystem(this))
+        val warmOk = warm != null && warm.map { it.pkg }.toSet().let { s -> selected.all { it in s } }
+        if (warm != null && warmOk) {
             all = sortEntries(warm)
             shown = all
             loading = false
         }
         setContentView(buildUi())
         Ink.edgeToEdge(this)
-        if (warm == null) {
-            AppListCache.loadAsync(this) { list ->
-                if (isFinishing || isDestroyed) return@loadAsync
-                all = sortEntries(list)
-                loading = false
-                applyFilter()
-                refreshCount()
-            }
+        if (!warmOk) reload()
+        if (synced.isNotEmpty()) notifyGoogleDepsAdded(synced)
+    }
+
+    private fun reload() {
+        loading = true
+        if (::countText.isInitialized) refreshCount()
+        AppListCache.loadAsync(this, AppProxy.showSystem(this), selected) { list ->
+            if (isFinishing || isDestroyed) return@loadAsync
+            all = sortEntries(list)
+            loading = false
+            applyFilter()
+            refreshCount()
         }
+    }
+
+    /** 代理模式下勾选 Google 系应用时，显式一并勾选本机已安装的 Google Play 服务并提醒用户。 */
+    private fun autoCheckGoogleDeps(): Boolean {
+        if (AppProxy.bypassMode(this)) return false
+        val missing = AppProxy.installedGoogleDeps(this).filter { it !in selected }
+        if (missing.isEmpty()) return false
+        selected.addAll(missing)
+        AppProxy.setSelected(this, selected)
+        notifyGoogleDepsAdded(missing)
+        val allPkgs = all.map { it.pkg }.toSet()
+        if (missing.any { it !in allPkgs }) {
+            reload()
+        } else {
+            adapter.notifyDataSetChanged()
+        }
+        return true
+    }
+
+    private fun notifyGoogleDepsAdded(pkgs: List<String>) {
+        val names = pkgs.map { AppProxy.appLabel(this, it) }.distinct().joinToString("、")
+        Toast.makeText(this, "已一并勾选 $names", Toast.LENGTH_LONG).show()
     }
 
     private fun sortEntries(list: List<AppListCache.Entry>): List<AppListCache.Entry> {
@@ -227,12 +287,39 @@ class AppListActivity : Activity() {
             isChecked = AppProxy.bypassMode(this@AppListActivity)
             setOnCheckedChangeListener { _, v ->
                 AppProxy.setBypassMode(this@AppListActivity, v)
+                if (!v && !AppProxy.gmsManualOff(this@AppListActivity) && selected.any { AppProxy.isGoogleApp(it) }) {
+                    autoCheckGoogleDeps()
+                    refreshCount()
+                }
                 VpnController.restartIfActive(this@AppListActivity, "已应用分应用模式并重连", debounceMs = 250L)
             }
             Ink.tintSwitch(this)
         }
         modeRow.addView(modeSw)
         toggleCard.addView(modeRow)
+        toggleCard.addView(Views.hairline(this, Ink.LINE_SOFT))
+
+        val sysRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Ink.dp(this@AppListActivity, 8f), 0, Ink.dp(this@AppListActivity, 8f))
+        }
+        val sysTexts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sysTexts.addView(Views.text(this, "显示系统应用", Ink.T_BASE, Ink.INK, Ink.serif))
+        sysTexts.addView(Views.text(this, "列出 Google Play 服务、WebView 等无桌面图标组件", Ink.T_AUX, Ink.INK3, Ink.serif).apply {
+            setPadding(0, Ink.dp(this@AppListActivity, 2f), 0, 0)
+        })
+        sysRow.addView(sysTexts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val sysSw = android.widget.Switch(this).apply {
+            isChecked = AppProxy.showSystem(this@AppListActivity)
+            setOnCheckedChangeListener { _, v ->
+                AppProxy.setShowSystem(this@AppListActivity, v)
+                reload()
+            }
+            Ink.tintSwitch(this)
+        }
+        sysRow.addView(sysSw)
+        toggleCard.addView(sysRow)
         col.addView(toggleCard)
 
         col.addView(Views.space(this, 10f))
@@ -381,8 +468,15 @@ class AppListActivity : Activity() {
                     } else {
                         selected.add(target); true
                     }
+                    if (target in AppProxy.GOOGLE_DEPS) {
+                        AppProxy.setGmsManualOff(this@AppListActivity, !nowChecked)
+                    }
                     AppProxy.setSelected(this@AppListActivity, selected)
                     applyChecked(created, nowChecked)
+                    if (nowChecked && AppProxy.isGoogleApp(target)) {
+                        AppProxy.setGmsManualOff(this@AppListActivity, false)
+                        autoCheckGoogleDeps()
+                    }
                     refreshCount()
                     VpnController.restartIfActive(this@AppListActivity, "已应用分应用设置并重连", debounceMs = 450L)
                 }
@@ -394,7 +488,7 @@ class AppListActivity : Activity() {
             val samePkg = h.boundPkg == app.pkg
             h.boundPkg = app.pkg
             h.label.text = app.label
-            h.pkg.text = app.pkg
+            h.pkg.text = if (app.noLauncher) "系统组件 · ${app.pkg}" else app.pkg
             applyChecked(h, checked)
 
             val cachedIcon = AppListCache.icon(app.pkg)
