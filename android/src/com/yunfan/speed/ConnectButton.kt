@@ -387,10 +387,10 @@ class ConnectButton(ctx: Context) : View(ctx) {
 
 /**
  * 现代双件式悬浮岛（Material 3 Expressive Floating Toolbar + Detached Action FAB）：
- * - 左侧主岛（高 56dp，全圆角胶囊）：状态指示点 + 选中节点名称 + 细竖线 + 三枚精巧图标（CF优选、TCPing、真连接）；
- *   优选进行中主岛左侧切换提示「正在优选 IP…」，底缘叠加流畅橙黄细进度条；
- * - 右侧独立主按钮（64dp 圆形，比左侧主岛略大 8dp，居中对齐）：朱砂「连接」/ 翡翠「断开」，
- *   优选时化作水桶注水液面实时展示百分比进度。
+ * - 左侧独立主按钮（72dp 圆形，比右侧 58dp 悬浮岛略大且更顺手，居中对齐）：朱砂「连接」/ 翡翠「断开」，
+ *   优选时化作水桶注水液面实时展示百分比进度；
+ * - 右侧主岛（高 58dp，全圆角胶囊）：状态指示点 + 选中节点名称 + 细竖线 + 三枚精巧图标（CF优选、TCPing、真连接）；
+ *   优选过程中保持原有节点名称与连接状态显示不变。
  */
 class FloatingPlayerBar(ctx: Context) : LinearLayout(ctx) {
 
@@ -402,9 +402,6 @@ class FloatingPlayerBar(ctx: Context) : LinearLayout(ctx) {
 
     private val dockCard: FrameLayout
     private val statusDot: View
-    private val optLine: DockProgressLine
-    private var savedNodeName = "尚未选择节点"
-    private var optActive = false
     private var lastState = -1
 
     init {
@@ -446,7 +443,7 @@ class FloatingPlayerBar(ctx: Context) : LinearLayout(ctx) {
             rightMargin = Ink.dp(ctx, 7f)
         })
 
-        nodeName = Views.text(ctx, savedNodeName, 16f, Ink.INK, Ink.serifBold, 0.02f).apply {
+        nodeName = Views.text(ctx, "尚未选择节点", 16f, Ink.INK, Ink.serifBold, 0.02f).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -474,22 +471,11 @@ class FloatingPlayerBar(ctx: Context) : LinearLayout(ctx) {
 
         dockCard.addView(inner, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, pillH))
 
-        optLine = DockProgressLine(ctx).apply {
-            visibility = View.GONE
-        }
-        dockCard.addView(optLine, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Ink.dp(ctx, 3f), Gravity.BOTTOM
-        ).apply {
-            leftMargin = Ink.dp(ctx, 24f)
-            rightMargin = Ink.dp(ctx, 24f)
-        })
-
         addView(dockCard, LayoutParams(0, pillH, 1f))
     }
 
     fun setNodeTitle(name: String) {
-        savedNodeName = name
-        if (!optActive && nodeName.text != name) {
+        if (nodeName.text != name) {
             nodeName.text = name
             nodeName.setTextColor(Ink.INK)
         }
@@ -503,7 +489,7 @@ class FloatingPlayerBar(ctx: Context) : LinearLayout(ctx) {
             1 -> ConnectButton.Mode.CONNECTING
             else -> ConnectButton.Mode.IDLE
         }
-        if (!optActive) applyDotColor(stateCode)
+        applyDotColor(stateCode)
     }
 
     private fun applyDotColor(stateCode: Int) {
@@ -525,93 +511,11 @@ class FloatingPlayerBar(ctx: Context) : LinearLayout(ctx) {
     }
 
     fun showOptProgress(fraction: Float) {
-        if (!optActive) {
-            optActive = true
-            nodeName.text = "正在优选 IP…"
-            nodeName.setTextColor(0xFFC95F08.toInt())
-            (statusDot.background as GradientDrawable).setColor(0xFFF6821F.toInt())
-            optLine.visibility = View.VISIBLE
-        }
-        optLine.fraction = fraction
         connectBtn.showOptProgress(fraction)
     }
 
     fun hideOptProgress() {
-        if (optActive) {
-            optActive = false
-            nodeName.text = savedNodeName
-            nodeName.setTextColor(Ink.INK)
-            applyDotColor(lastState)
-            optLine.fraction = 0f
-            optLine.visibility = View.GONE
-        }
         connectBtn.hideOptProgress()
-    }
-}
-
-/** 悬浮岛底缘极细 Cloudflare 橙黄进度线（与圆形水桶注水同步推进）。 */
-class DockProgressLine(ctx: Context) : View(ctx) {
-    private var shown = 0f
-    private var target = 0f
-
-    private val tick = object : Runnable {
-        override fun run() {
-            val d = target - shown
-            if (d <= 0.002f) {
-                shown = target
-                invalidate()
-                return
-            }
-            shown += d * 0.20f
-            if (shown > target) shown = target
-            invalidate()
-            if (shown < target - 0.002f) postOnAnimation(this)
-        }
-    }
-
-    var fraction: Float
-        get() = target
-        set(v) {
-            val t = v.coerceIn(0f, 1f)
-            if (t <= shown) {
-                shown = t
-                target = t
-                invalidate()
-            } else {
-                target = t
-                removeCallbacks(tick)
-                postOnAnimation(tick)
-            }
-        }
-
-    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x26F6821F }
-    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var barShader: Shader? = null
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        barShader = if (w > 0) {
-            LinearGradient(0f, 0f, w.toFloat(), 0f, 0xFFFBAD41.toInt(), 0xFFF38020.toInt(), Shader.TileMode.CLAMP)
-        } else null
-    }
-
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
-        removeCallbacks(tick)
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
-        val r = h / 2f
-        canvas.drawRoundRect(0f, 0f, w, h, r, r, trackPaint)
-        if (shown > 0f) {
-            val fw = (w * shown).coerceAtLeast(h)
-            barPaint.shader = barShader
-            canvas.drawRoundRect(0f, 0f, minOf(fw, w), h, r, r, barPaint)
-            barPaint.shader = null
-        }
     }
 }
 

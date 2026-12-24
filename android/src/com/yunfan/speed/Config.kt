@@ -27,7 +27,8 @@ data class Config(
     var hkHealth: String = BuildProfile.HK_HEALTH,
     var stlHealth: String = BuildProfile.STL_HEALTH,
     var throughputTest: Boolean = true,
-    var autoCalibrate: Boolean = true
+    var autoCalibrate: Boolean = true,
+    var autoConnectOnLaunch: Boolean = false
 ) {
     val effectiveConcurrency: Int get() = concurrency.coerceIn(1, 100)
 
@@ -57,7 +58,8 @@ data class Config(
                 hkHealth = sp.getString("hkHealth", null)?.takeIf { it.isNotBlank() } ?: d.hkHealth,
                 stlHealth = sp.getString("stlHealth", null)?.takeIf { it.isNotBlank() } ?: d.stlHealth,
                 throughputTest = sp.getBoolean("throughputTest", true),
-                autoCalibrate = sp.getBoolean("autoCalibrate", true)
+                autoCalibrate = sp.getBoolean("autoCalibrate", true),
+                autoConnectOnLaunch = sp.getBoolean("autoConnectOnLaunch", false)
             )
         }
 
@@ -83,6 +85,7 @@ data class Config(
                 putString("stlHealth", c.stlHealth)
                 putBoolean("throughputTest", c.throughputTest)
                 putBoolean("autoCalibrate", c.autoCalibrate)
+                putBoolean("autoConnectOnLaunch", c.autoConnectOnLaunch)
                 apply()
             }
         }

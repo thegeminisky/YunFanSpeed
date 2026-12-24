@@ -54,6 +54,9 @@ class MainActivity : Activity() {
         Store.load(this)
         setContentView(buildUi())
         Ink.edgeToEdge(this)
+        if (savedInstanceState == null) {
+            ui.post { maybeAutoConnect() }
+        }
     }
 
     override fun onResume() {
@@ -502,6 +505,19 @@ class MainActivity : Activity() {
     }
 
     // ───────────────────────── 交互 ─────────────────────────
+    private fun maybeAutoConnect() {
+        if (isFinishing || isDestroyed) return
+        if (!Config.load(this).autoConnectOnLaunch) return
+        if (VpnController.isRunning() || VpnController.connecting) return
+        if (ProxyStore.nodes(this).isEmpty()) return
+        val prep = VpnService.prepare(this)
+        if (prep != null) {
+            startActivityForResult(prep, REQ_VPN_CONNECT)
+        } else {
+            VpnController.start(this)
+        }
+    }
+
     private fun toggleConnection() {
         if (VpnController.isRunning() || VpnController.connecting) {
             VpnController.stop(this)

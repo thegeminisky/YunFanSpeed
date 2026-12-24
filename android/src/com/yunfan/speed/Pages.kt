@@ -599,8 +599,15 @@ class PrefsActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
+        // ───────────── 常规 ─────────────
+        section(col, "常规", first = true)
+        val generalCard = groupCard(col, padV = 4f)
+        switchRow(generalCard, "打开软件自动连接",
+            "启动云帆时自动连接当前选中节点",
+            { cfg.autoConnectOnLaunch }, { cfg.autoConnectOnLaunch = it; autosave() }, last = true)
+
         // ───────────── 预定义规则 ─────────────
-        section(col, "预定义规则", first = true)
+        section(col, "预定义规则")
         val modeCard = groupCard(col)
         choice(modeCard, modeDots, RouteStore.GLOBAL, "全局代理", "所有流量都走节点")
         choice(modeCard, modeDots, RouteStore.LAN, "绕过局域网", "内网地址直连，其余走节点")
