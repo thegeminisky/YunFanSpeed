@@ -680,11 +680,11 @@ class PrefsActivity : Activity() {
 
         // ───────────── 关于 ─────────────
         section(col, "关于")
-        val aboutCard = groupCard(col, padV = 14f)
+        val aboutCard = groupCard(col, padV = 4f)
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, Ink.dp(this@PrefsActivity, 6f), 0, Ink.dp(this@PrefsActivity, 6f))
+            setPadding(0, Ink.dp(this@PrefsActivity, 16f), 0, Ink.dp(this@PrefsActivity, 14f))
         }
         top.addView(Logo(this, 52f))
         top.addView(Views.space(this, 10f))
@@ -700,7 +700,6 @@ class PrefsActivity : Activity() {
             gravity = Gravity.CENTER
         })
         aboutCard.addView(top)
-        aboutCard.addView(Views.space(this, 8f))
         aboutCard.addView(Views.hairline(this, Ink.LINE_SOFT))
         action(aboutCard, "检查更新", actionText = "检查 ›", last = true) {
             UpdateFlow.start(this, manual = true)
@@ -1142,7 +1141,12 @@ class PrefsActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, Ink.dp(this@PrefsActivity, 12f), 0, Ink.dp(this@PrefsActivity, 12f))
+            setPadding(
+                0,
+                Ink.dp(this@PrefsActivity, if (last) 14f else 12f),
+                0,
+                Ink.dp(this@PrefsActivity, if (last) 10f else 12f)
+            )
             background = Ink.ripple(Ink.roundRect(this@PrefsActivity, 0x00FFFFFF, 8f))
             setOnClickListener { onClick() }
         }
