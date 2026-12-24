@@ -162,16 +162,17 @@ class MainActivity : Activity() {
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipToPadding = false
-            setPadding(0, Ink.dp(this@MainActivity, 2f), 0, Ink.dp(this@MainActivity, 148f))
+            setPadding(0, Ink.dp(this@MainActivity, 2f), 0, Ink.dp(this@MainActivity, 136f))
         }
         sv.addView(listBox)
         col.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // 底部悬浮播放器栏
+        // 底部悬浮栏
         playerBar = FloatingPlayerBar(this).apply {
-            connectBtn.setOnClickListener { toggleConnection() }
+            connectBtn.setOnClickListener {
+                if (TestFlow.running) onCfPill() else toggleConnection()
+            }
             cfBtn.setOnClickListener { onCfPill() }
-            setOnOptOverlayClickListener { onCfPill() }
             tcpBtn.setOnClickListener { runLatency(Latency.Kind.TCP) }
             realBtn.setOnClickListener { runLatency(Latency.Kind.REAL) }
         }
@@ -191,7 +192,7 @@ class MainActivity : Activity() {
         val baseTop = Ink.dp(this, 10f)
         val barBaseH = Ink.dp(this, 16f)
         val barBaseBottom = Ink.dp(this, 14f)
-        val listBaseBottom = Ink.dp(this, 148f)
+        val listBaseBottom = Ink.dp(this, 136f)
         root.setOnApplyWindowInsetsListener { _, insets ->
             var top = insets.systemWindowInsetTop
             var bottom = insets.systemWindowInsetBottom
@@ -517,7 +518,6 @@ class MainActivity : Activity() {
         if (prep != null) {
             startActivityForResult(prep, REQ_VPN_CONNECT)
         } else {
-            playerBar.triggerConnectWave()
             VpnController.start(this)
         }
     }
@@ -525,10 +525,8 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_VPN_CONNECT) {
-            if (resultCode == RESULT_OK) {
-                playerBar.triggerConnectWave()
-                VpnController.start(this)
-            } else toast("没有授予 VPN 权限")
+            if (resultCode == RESULT_OK) VpnController.start(this)
+            else toast("没有授予 VPN 权限")
         }
     }
 
