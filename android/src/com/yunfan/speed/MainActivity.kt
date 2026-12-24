@@ -162,7 +162,7 @@ class MainActivity : Activity() {
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipToPadding = false
-            setPadding(0, Ink.dp(this@MainActivity, 2f), 0, Ink.dp(this@MainActivity, 96f))
+            setPadding(0, Ink.dp(this@MainActivity, 2f), 0, Ink.dp(this@MainActivity, 104f))
         }
         sv.addView(listBox)
         col.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -181,18 +181,18 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM
         ).apply {
-            leftMargin = Ink.dp(this@MainActivity, 16f)
-            rightMargin = Ink.dp(this@MainActivity, 16f)
-            bottomMargin = Ink.dp(this@MainActivity, 14f)
+            leftMargin = Ink.dp(this@MainActivity, 24f)
+            rightMargin = Ink.dp(this@MainActivity, 24f)
+            bottomMargin = Ink.dp(this@MainActivity, 18f)
         }
         root.addView(playerBar, barLp)
 
         // 全面屏安全区：顶部内容避让状态栏，底部悬浮栏避让导航栏，列表底边距同步预留净空
         val baseH = Ink.dp(this, 20f)
         val baseTop = Ink.dp(this, 10f)
-        val barBaseH = Ink.dp(this, 16f)
-        val barBaseBottom = Ink.dp(this, 14f)
-        val listBaseBottom = Ink.dp(this, 96f)
+        val barBaseH = Ink.dp(this, 24f)
+        val barBaseBottom = Ink.dp(this, 18f)
+        val listBaseBottom = Ink.dp(this, 104f)
         root.setOnApplyWindowInsetsListener { _, insets ->
             var top = insets.systemWindowInsetTop
             var bottom = insets.systemWindowInsetBottom

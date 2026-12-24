@@ -231,7 +231,7 @@ class ConnectButton(ctx: Context) : View(ctx) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val s = Ink.dp(context, 64f)
+        val s = Ink.dp(context, 72f)
         setMeasuredDimension(resolveSize(s, widthMeasureSpec), resolveSize(s, heightMeasureSpec))
     }
 
@@ -277,7 +277,7 @@ class ConnectButton(ctx: Context) : View(ctx) {
 
         val label = if (mode == Mode.CONNECTED) "断开" else "连接"
         txt.color = Ink.PAPER_CARD
-        txt.textSize = Ink.sp(context, 16f)
+        txt.textSize = Ink.sp(context, 18f)
         txt.letterSpacing = 0.08f
         val fm = txt.fontMetrics
         canvas.drawText(label, cx, cy - (fm.ascent + fm.descent) / 2f, txt)
@@ -413,12 +413,18 @@ class FloatingPlayerBar(ctx: Context) : LinearLayout(ctx) {
         clipChildren = false
         clipToPadding = false
 
-        val pillH = Ink.dp(ctx, 56f)
-        val btnDia = Ink.dp(ctx, 64f)
+        val pillH = Ink.dp(ctx, 58f)
+        val btnDia = Ink.dp(ctx, 72f)
 
-        // 左侧 56dp 悬浮胶囊岛
+        // 左侧独立 72dp 圆形主按钮（比右侧 58dp 悬浮岛略大且更顺手，配合 24dp 屏边距不贴边）
+        connectBtn = ConnectButton(ctx)
+        addView(connectBtn, LayoutParams(btnDia, btnDia).apply {
+            rightMargin = Ink.dp(ctx, 12f)
+        })
+
+        // 右侧 58dp 悬浮胶囊岛
         dockCard = FrameLayout(ctx).apply {
-            background = Ink.roundRect(ctx, 0xFAFFFDF8.toInt(), 28f, Ink.LINE, 0.9f)
+            background = Ink.roundRect(ctx, 0xFAFFFDF8.toInt(), 29f, Ink.LINE, 0.9f)
             Ink.elevate(this, 6f, 0x2A5C4528)
             clipChildren = true
             clipToPadding = false
@@ -427,7 +433,7 @@ class FloatingPlayerBar(ctx: Context) : LinearLayout(ctx) {
         val inner = LinearLayout(ctx).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(Ink.dp(ctx, 15f), 0, Ink.dp(ctx, 8f), 0)
+            setPadding(Ink.dp(ctx, 14f), 0, Ink.dp(ctx, 6f), 0)
         }
 
         statusDot = View(ctx).apply {
@@ -437,7 +443,7 @@ class FloatingPlayerBar(ctx: Context) : LinearLayout(ctx) {
             }
         }
         inner.addView(statusDot, LayoutParams(Ink.dp(ctx, 7f), Ink.dp(ctx, 7f)).apply {
-            rightMargin = Ink.dp(ctx, 8f)
+            rightMargin = Ink.dp(ctx, 7f)
         })
 
         nodeName = Views.text(ctx, savedNodeName, 16f, Ink.INK, Ink.serifBold, 0.02f).apply {
@@ -445,7 +451,7 @@ class FloatingPlayerBar(ctx: Context) : LinearLayout(ctx) {
             ellipsize = TextUtils.TruncateAt.END
         }
         inner.addView(nodeName, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            rightMargin = Ink.dp(ctx, 8f)
+            rightMargin = Ink.dp(ctx, 6f)
         })
 
         // 极细竖向分隔线，区分信息区与操作图标区
@@ -453,11 +459,11 @@ class FloatingPlayerBar(ctx: Context) : LinearLayout(ctx) {
             setBackgroundColor(Ink.LINE_SOFT)
         }
         inner.addView(divider, LayoutParams(Ink.dp(ctx, 1f).coerceAtLeast(1), Ink.dp(ctx, 22f)).apply {
-            rightMargin = Ink.dp(ctx, 6f)
+            rightMargin = Ink.dp(ctx, 5f)
         })
 
-        val iconSize = Ink.dp(ctx, 38f)
-        val iconGap = Ink.dp(ctx, 2f)
+        val iconSize = Ink.dp(ctx, 36f)
+        val iconGap = Ink.dp(ctx, 1f)
         cfBtn = CfOptIcon(ctx)
         tcpBtn = ActionCircleIcon(ctx, ActionCircleIcon.Kind.TCP)
         realBtn = ActionCircleIcon(ctx, ActionCircleIcon.Kind.REAL)
@@ -478,13 +484,7 @@ class FloatingPlayerBar(ctx: Context) : LinearLayout(ctx) {
             rightMargin = Ink.dp(ctx, 24f)
         })
 
-        addView(dockCard, LayoutParams(0, pillH, 1f).apply {
-            rightMargin = Ink.dp(ctx, 10f)
-        })
-
-        // 右侧独立 64dp 圆形主按钮（略大于左侧 56dp 悬浮岛）
-        connectBtn = ConnectButton(ctx)
-        addView(connectBtn, LayoutParams(btnDia, btnDia))
+        addView(dockCard, LayoutParams(0, pillH, 1f))
     }
 
     fun setNodeTitle(name: String) {
