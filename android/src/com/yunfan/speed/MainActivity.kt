@@ -162,7 +162,7 @@ class MainActivity : Activity() {
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipToPadding = false
-            setPadding(0, Ink.dp(this@MainActivity, 2f), 0, Ink.dp(this@MainActivity, 136f))
+            setPadding(0, Ink.dp(this@MainActivity, 2f), 0, Ink.dp(this@MainActivity, 96f))
         }
         sv.addView(listBox)
         col.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -192,7 +192,7 @@ class MainActivity : Activity() {
         val baseTop = Ink.dp(this, 10f)
         val barBaseH = Ink.dp(this, 16f)
         val barBaseBottom = Ink.dp(this, 14f)
-        val listBaseBottom = Ink.dp(this, 136f)
+        val listBaseBottom = Ink.dp(this, 96f)
         root.setOnApplyWindowInsetsListener { _, insets ->
             var top = insets.systemWindowInsetTop
             var bottom = insets.systemWindowInsetBottom
@@ -288,7 +288,7 @@ class MainActivity : Activity() {
         }
 
         val shownName = if (node != null) ProxyStore.displayName(this, node.name) else "尚未选择节点"
-        if (playerBar.nodeName.text != shownName) playerBar.nodeName.text = shownName
+        playerBar.setNodeTitle(shownName)
 
         // 后台订阅更新完成或自然倒计时跨天时，自动刷新节点列表保持同步
         val listVer = "${ProxyStore.updateTime(this)}|${ProxyStore.expireLabel(this)}"
