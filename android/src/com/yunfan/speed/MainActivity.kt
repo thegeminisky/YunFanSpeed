@@ -162,7 +162,7 @@ class MainActivity : Activity() {
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipToPadding = false
-            setPadding(0, Ink.dp(this@MainActivity, 2f), 0, Ink.dp(this@MainActivity, 94f))
+            setPadding(0, Ink.dp(this@MainActivity, 2f), 0, Ink.dp(this@MainActivity, 148f))
         }
         sv.addView(listBox)
         col.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -191,7 +191,7 @@ class MainActivity : Activity() {
         val baseTop = Ink.dp(this, 10f)
         val barBaseH = Ink.dp(this, 16f)
         val barBaseBottom = Ink.dp(this, 14f)
-        val listBaseBottom = Ink.dp(this, 94f)
+        val listBaseBottom = Ink.dp(this, 148f)
         root.setOnApplyWindowInsetsListener { _, insets ->
             var top = insets.systemWindowInsetTop
             var bottom = insets.systemWindowInsetBottom
@@ -517,6 +517,7 @@ class MainActivity : Activity() {
         if (prep != null) {
             startActivityForResult(prep, REQ_VPN_CONNECT)
         } else {
+            playerBar.triggerConnectWave()
             VpnController.start(this)
         }
     }
@@ -524,8 +525,10 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_VPN_CONNECT) {
-            if (resultCode == RESULT_OK) VpnController.start(this)
-            else toast("没有授予 VPN 权限")
+            if (resultCode == RESULT_OK) {
+                playerBar.triggerConnectWave()
+                VpnController.start(this)
+            } else toast("没有授予 VPN 权限")
         }
     }
 
