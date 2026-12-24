@@ -51,10 +51,17 @@ object UpdateFlow {
     /**
      * 打开或启动资源更新：
      * - 若后台已有进行中的更新，立即重新打开弹窗并同步当前实时进度；
-     * - 否则开启新一轮资源更新并弹出进度窗口。
+     * - 否则开启新一轮资源更新并弹出进度窗口；
+     * - manual=true（如从设置「关于」手动触发）时自动重置 7 天检查倒计时。
      */
-    fun start(act: Activity, onDone: (() -> Unit)? = null) {
+    fun start(act: Activity, manual: Boolean = false, onDone: (() -> Unit)? = null) {
         if (onDone != null) onDoneCallback = onDone
+        if (manual) {
+            val app = act.applicationContext
+            ProxyStore.setNoticeLast(app, System.currentTimeMillis())
+            AppUpdate.resetCheckTimer(app)
+            notifyRender()
+        }
         val cur = session
         if (cur != null && cur.running) {
             showDialog(act, cur)

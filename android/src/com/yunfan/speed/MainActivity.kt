@@ -2,8 +2,8 @@ package com.yunfan.speed
 
 import android.app.Activity
 import android.content.Intent
-import android.graphics.drawable.GradientDrawable
 import android.net.VpnService
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,7 +16,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
-/** 主页：宣纸浮卡状态栏 + 立体朱砂/翡翠连接印章 + 卡片化节点列表 + 左侧抽屉。 */
+/** 主页：顶部页眉（标题 + 右侧到期/更新提示）+ 顶部直出节点列表 + 底部悬浮播放器栏 + 左侧抽屉。 */
 class MainActivity : Activity() {
 
     companion object {
@@ -27,31 +27,20 @@ class MainActivity : Activity() {
         private const val REQ_VPN_CONNECT = 100
     }
 
-    private lateinit var statusCard: LinearLayout
-    private lateinit var statusHalo: View
-    private lateinit var statusDot: View
-    private lateinit var statusText: TextView
-    private lateinit var cardRow: LinearLayout
-    private lateinit var cardChips: LinearLayout
     private lateinit var noticeSlot: FrameLayout
-    private lateinit var nodeName: TextView
     private lateinit var noticeBtn: NoticeButton
     private lateinit var expireText: TextView
-    private var chipsKey = ""
-    private var lastCardState = -1
+    private lateinit var playerBar: FloatingPlayerBar
+    private lateinit var listBox: LinearLayout
     private var lastExpireWarn: Boolean? = null
     private var lastListSig = ""
     private var lastListVer = ""
-    private lateinit var connectBtn: ConnectButton
-    private lateinit var listBox: LinearLayout
-    private lateinit var cfPill: FillPill
-    private lateinit var tcpBtn: TextView
-    private lateinit var realBtn: TextView
     private val latencyViews = HashMap<String, TextView>()
 
     private lateinit var menu: SideMenu
     private val ui = Handler(Looper.getMainLooper())
     private var latencyRunning = false
+    private var optHoldActive = false
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -77,8 +66,11 @@ class MainActivity : Activity() {
         ui.removeCallbacks(ticker)
         ui.post(ticker)
         if (TestFlow.running) {
+            playerBar.showOptProgress(TestFlow.fraction)
             ui.removeCallbacks(pillTicker)
             ui.post(pillTicker)
+        } else if (!optHoldActive) {
+            playerBar.hideOptProgress()
         }
     }
 
@@ -100,7 +92,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(
                 Ink.dp(this@MainActivity, 20f), Ink.dp(this@MainActivity, 10f),
-                Ink.dp(this@MainActivity, 20f), Ink.dp(this@MainActivity, 10f)
+                Ink.dp(this@MainActivity, 20f), 0
             )
             clipToPadding = false
         }
@@ -110,7 +102,7 @@ class MainActivity : Activity() {
 
         menu = SideMenu(this, SideMenu.KEY_MAIN)
 
-        // 页眉：三横杠 + 应用名（与二级页 PageBar 逐像素对齐）
+        // 页眉：三横杠 + 云帆标题 + 右侧更新提示/订阅到期时间
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -129,68 +121,13 @@ class MainActivity : Activity() {
         ).apply { rightMargin = Ink.dp(this@MainActivity, 2f) })
         head.addView(Views.text(this, "云帆", Ink.T_TITLE, Ink.INK, Ink.serifBold, 0.05f))
         head.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        col.addView(head)
-
-        col.addView(Views.space(this, 4f))
-
-        // 状态卡：上方左侧状态+节点名、右侧更新提醒/进度或到期倒计时严格对齐；下方通栏展示节点标签，永不与右侧按钮重叠裁切
-        statusCard = Views.card(this, padH = 16f, padV = 13f, cornerDp = 18f, topMarginDp = 4f)
-        val topRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        val srow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val dotWrap = FrameLayout(this)
-        statusHalo = View(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0x228F887A)
-            }
-        }
-        dotWrap.addView(statusHalo, FrameLayout.LayoutParams(
-            Ink.dp(this, 15f), Ink.dp(this, 15f), Gravity.CENTER
-        ))
-        statusDot = View(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Ink.INK3)
-            }
-        }
-        dotWrap.addView(statusDot, FrameLayout.LayoutParams(
-            Ink.dp(this, 7f), Ink.dp(this, 7f), Gravity.CENTER
-        ))
-        srow.addView(dotWrap, LinearLayout.LayoutParams(Ink.dp(this, 15f), Ink.dp(this, 15f)))
-
-        statusText = Views.text(this, "未连接", Ink.T_AUX, Ink.INK2, Ink.serifBold, 0.06f).apply {
-            setPadding(Ink.dp(this@MainActivity, 6f), 0, 0, 0)
-        }
-        srow.addView(statusText)
-        left.addView(srow)
-        left.addView(Views.space(this, 4f))
-
-        cardRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        nodeName = Views.text(this, "尚未选择节点", Ink.T_ROW, Ink.INK, Ink.serifBold, 0.02f).apply {
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        cardRow.addView(nodeName, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        left.addView(cardRow)
-        topRow.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         noticeSlot = FrameLayout(this)
         noticeBtn = NoticeButton(this).apply {
             setOnClickListener { runUpdateFlow() }
         }
         noticeSlot.addView(noticeBtn, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Ink.dp(this, 38f), Gravity.CENTER
+            ViewGroup.LayoutParams.WRAP_CONTENT, Ink.dp(this, 34f), Gravity.END or Gravity.CENTER_VERTICAL
         ))
         expireText = TextView(this).apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Ink.T_AUX)
@@ -200,70 +137,23 @@ class MainActivity : Activity() {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(Ink.INK2)
-            setPadding(Ink.dp(this@MainActivity, 8f), 0, Ink.dp(this@MainActivity, 8f), 0)
+            setPadding(Ink.dp(this@MainActivity, 10f), 0, Ink.dp(this@MainActivity, 10f), 0)
             background = Ink.roundRect(this@MainActivity, Ink.PAPER_SUB, 13f, Ink.LINE, 0.85f)
         }
         noticeSlot.addView(expireText, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, Ink.dp(this, 38f), Gravity.CENTER
+            ViewGroup.LayoutParams.WRAP_CONTENT, Ink.dp(this, 34f), Gravity.END or Gravity.CENTER_VERTICAL
         ))
-        topRow.addView(noticeSlot, LinearLayout.LayoutParams(
-            Ink.dp(this, 128f), ViewGroup.LayoutParams.WRAP_CONTENT
+        head.addView(noticeSlot, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             leftMargin = Ink.dp(this@MainActivity, 10f)
             gravity = Gravity.CENTER_VERTICAL
         })
-        statusCard.addView(topRow)
+        col.addView(head)
 
-        val chipScroll = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        cardChips = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, Ink.dp(this@MainActivity, 9f), 0, 0)
-        }
-        chipScroll.addView(cardChips)
-        statusCard.addView(chipScroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        col.addView(statusCard)
+        col.addView(Views.space(this, 6f))
 
-        // 连接主按钮
-        val wrap = FrameLayout(this)
-        connectBtn = ConnectButton(this)
-        connectBtn.setOnClickListener { toggleConnection() }
-        wrap.addView(connectBtn, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
-        ))
-        col.addView(wrap, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = Ink.dp(this@MainActivity, 4f); bottomMargin = Ink.dp(this@MainActivity, 4f) })
-
-        // 节点标题行：左侧朱砂竖标 + 节 点，右侧三枚操作胶囊
-        val lrow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        lrow.addView(Views.sectionHeader(this, "节 点"), LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        ))
-        cfPill = FillPill(this)
-        cfPill.setOnClickListener { onCfPill() }
-        tcpBtn = Views.pill(this, "TCP 延迟", Ink.SEAL) { runLatency(Latency.Kind.TCP) }
-        realBtn = Views.pill(this, "真连接", Ink.SEAL) { runLatency(Latency.Kind.REAL) }
-        lrow.addView(cfPill)
-        lrow.addView(tcpBtn, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { leftMargin = Ink.dp(this@MainActivity, 6f) })
-        lrow.addView(realBtn, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { leftMargin = Ink.dp(this@MainActivity, 6f) })
-        col.addView(lrow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = Ink.dp(this@MainActivity, 4f); bottomMargin = Ink.dp(this@MainActivity, 8f) })
-
-        // 节点列表（卡片化排布，边缘圆角自然清晰）
+        // 节点列表：直接从顶部开始展示，底部留足悬浮播放器栏净空
         val sv = ScrollView(this).apply {
             overScrollMode = View.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
@@ -272,12 +162,70 @@ class MainActivity : Activity() {
         listBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipToPadding = false
-            setPadding(0, Ink.dp(this@MainActivity, 2f), 0, Ink.dp(this@MainActivity, 6f))
+            setPadding(0, Ink.dp(this@MainActivity, 2f), 0, Ink.dp(this@MainActivity, 94f))
         }
         sv.addView(listBox)
         col.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        Ink.insetPadding(col, Ink.dp(this, 20f), Ink.dp(this, 10f), Ink.dp(this, 10f))
+        // 底部悬浮播放器栏
+        playerBar = FloatingPlayerBar(this).apply {
+            connectBtn.setOnClickListener { toggleConnection() }
+            cfBtn.setOnClickListener { onCfPill() }
+            setOnOptOverlayClickListener { onCfPill() }
+            tcpBtn.setOnClickListener { runLatency(Latency.Kind.TCP) }
+            realBtn.setOnClickListener { runLatency(Latency.Kind.REAL) }
+        }
+        val barLp = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM
+        ).apply {
+            leftMargin = Ink.dp(this@MainActivity, 16f)
+            rightMargin = Ink.dp(this@MainActivity, 16f)
+            bottomMargin = Ink.dp(this@MainActivity, 14f)
+        }
+        root.addView(playerBar, barLp)
+
+        // 全面屏安全区：顶部内容避让状态栏，底部悬浮栏避让导航栏，列表底边距同步预留净空
+        val baseH = Ink.dp(this, 20f)
+        val baseTop = Ink.dp(this, 10f)
+        val barBaseH = Ink.dp(this, 16f)
+        val barBaseBottom = Ink.dp(this, 14f)
+        val listBaseBottom = Ink.dp(this, 94f)
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            var top = insets.systemWindowInsetTop
+            var bottom = insets.systemWindowInsetBottom
+            var left = insets.systemWindowInsetLeft
+            var right = insets.systemWindowInsetRight
+            if (Build.VERSION.SDK_INT >= 28) {
+                insets.displayCutout?.let { c ->
+                    top = maxOf(top, c.safeInsetTop)
+                    bottom = maxOf(bottom, c.safeInsetBottom)
+                    left = maxOf(left, c.safeInsetLeft)
+                    right = maxOf(right, c.safeInsetRight)
+                }
+            }
+            col.setPadding(baseH + left, baseTop + top, baseH + right, 0)
+            listBox.setPadding(0, Ink.dp(this@MainActivity, 2f), 0, listBaseBottom + bottom)
+            val lp = playerBar.layoutParams as FrameLayout.LayoutParams
+            val nl = barBaseH + left
+            val nr = barBaseH + right
+            val nb = barBaseBottom + bottom
+            if (lp.leftMargin != nl || lp.rightMargin != nr || lp.bottomMargin != nb) {
+                lp.leftMargin = nl
+                lp.rightMargin = nr
+                lp.bottomMargin = nb
+                playerBar.layoutParams = lp
+            }
+            insets
+        }
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.removeOnAttachStateChangeListener(this)
+                v.requestApplyInsets()
+            }
+            override fun onViewDetachedFromWindow(v: View) {}
+        })
 
         menu.attach(root)
         return root
@@ -293,41 +241,13 @@ class MainActivity : Activity() {
             connecting -> 1
             else -> 0
         }
-        if (stateCode != lastCardState) {
-            lastCardState = stateCode
-            when (stateCode) {
-                2 -> {
-                    (statusDot.background as GradientDrawable).setColor(Ink.JADE)
-                    (statusHalo.background as GradientDrawable).setColor(0x2E2F6F55)
-                    statusText.text = "已连接"
-                    statusText.setTextColor(Ink.JADE)
-                    connectBtn.mode = ConnectButton.Mode.CONNECTED
-                    statusCard.background = Ink.roundRect(this, Ink.PAPER_CARD, 18f, 0x552F6F55, 1.0f)
-                }
-                1 -> {
-                    (statusDot.background as GradientDrawable).setColor(Ink.SEAL)
-                    (statusHalo.background as GradientDrawable).setColor(0x2EB0372B)
-                    statusText.text = "连接中…"
-                    statusText.setTextColor(Ink.SEAL)
-                    connectBtn.mode = ConnectButton.Mode.CONNECTING
-                    statusCard.background = Ink.roundRect(this, Ink.PAPER_CARD, 18f, 0x55B0372B, 1.0f)
-                }
-                else -> {
-                    (statusDot.background as GradientDrawable).setColor(Ink.INK3)
-                    (statusHalo.background as GradientDrawable).setColor(0x228F887A)
-                    statusText.text = "未连接"
-                    statusText.setTextColor(Ink.INK2)
-                    connectBtn.mode = ConnectButton.Mode.IDLE
-                    statusCard.background = Ink.roundRect(this, Ink.PAPER_CARD, 18f, Ink.LINE, 0.85f)
-                }
-            }
-        }
+        playerBar.setConnectionState(stateCode)
 
         if (running && !UpdateFlow.isRunning()) {
             AppUpdate.maybeAutoCheck(this)
         }
 
-        // 右侧槽位：后台更新进行中始终展示实时进度按钮（点击可回到弹窗）；否则按 168h 周期显示提醒或到期倒计时
+        // 标题右侧槽位：后台更新进行中始终展示实时进度按钮（点击可回到弹窗）；否则按 168h 周期显示提醒或到期倒计时
         val updating = UpdateFlow.isRunning()
         val due = ProxyStore.noticeDue(this)
         val exp = ProxyStore.subExpire(this)
@@ -340,7 +260,7 @@ class MainActivity : Activity() {
                 noticeBtn.label = "更新中 ${UpdateFlow.progressPercent()}%"
             } else {
                 noticeBtn.progress = 0f
-                noticeBtn.label = "! 资源更新提示 !"
+                noticeBtn.label = "⚠️更新提示⚠️"
             }
             expireText.visibility = View.GONE
         } else {
@@ -366,25 +286,10 @@ class MainActivity : Activity() {
             }
         }
 
-        if (node != null) {
-            val replaced = ProxyStore.effectiveOverrides(this)[node.name] != null
-            val echOn = node.hasEch
-            val shownName = ProxyStore.displayName(this, node.name)
-            if (nodeName.text != shownName) nodeName.text = shownName
-            val key = "${node.name}|${node.net}|${node.security}|$echOn|${node.hasPq}|$replaced"
-            if (key != chipsKey) {
-                chipsKey = key
-                cardChips.removeAllViews()
-                addNodeChips(cardChips, node, replaced, compact = true)
-            }
-        } else {
-            nodeName.text = "尚未选择节点"
-            nodeName.visibility = View.VISIBLE
-            cardChips.removeAllViews()
-            chipsKey = ""
-        }
+        val shownName = if (node != null) ProxyStore.displayName(this, node.name) else "尚未选择节点"
+        if (playerBar.nodeName.text != shownName) playerBar.nodeName.text = shownName
 
-        // 后台订阅更新完成或自然倒计时跨天时，自动刷新下方节点列表保持与顶部状态卡同步
+        // 后台订阅更新完成或自然倒计时跨天时，自动刷新节点列表保持同步
         val listVer = "${ProxyStore.updateTime(this)}|${ProxyStore.expireLabel(this)}"
         if (listVer != lastListVer) {
             lastListVer = listVer
@@ -396,7 +301,7 @@ class MainActivity : Activity() {
         val nodes = ProxyStore.nodes(this).map { ProxyStore.applyOverride(this, it) }
         val sel = ProxyStore.selectedIndex(this)
         val ov = ProxyStore.effectiveOverrides(this)
-        syncPill(ov.isNotEmpty())
+        syncCfButton(ov.isNotEmpty())
         val expLabel = ProxyStore.expireLabel(this)
         val sig = buildString {
             append(sel).append('|').append(Latency.display.ordinal).append('|').append(expLabel).append('|')
@@ -453,7 +358,7 @@ class MainActivity : Activity() {
                 }
             }
 
-            // 左侧指示条：选中朱砂，未选暖纸浅标，保持视觉对齐与节奏感
+            // 左侧指示条：选中朱砂，未选暖纸浅标
             val bar = View(this).apply {
                 background = Ink.roundRect(
                     this@MainActivity,
@@ -510,24 +415,11 @@ class MainActivity : Activity() {
         updateLatencyButtons()
     }
 
-    private fun addNodeChips(parent: ViewGroup, node: Node, replaced: Boolean, compact: Boolean = false) {
-        var first = true
-        val gap = Ink.dp(this, if (compact) 4f else 5f)
-        val useLinearMargin = parent is LinearLayout
+    private fun addNodeChips(parent: ViewGroup, node: Node, replaced: Boolean) {
         fun append(v: View) {
-            if (compact && v is TextView) {
-                v.setPadding(Ink.dp(this, 5.5f), Ink.dp(this, 2.5f), Ink.dp(this, 5.5f), Ink.dp(this, 3f))
-            }
-            v.layoutParams = if (useLinearMargin) {
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { leftMargin = if (first) 0 else gap }
-            } else {
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            }
-            first = false
+            v.layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
             parent.addView(v)
         }
         val sec = node.security.trim()
@@ -537,8 +429,18 @@ class MainActivity : Activity() {
         } else if (sec.isNotBlank() && !sec.equals("none", true)) {
             append(makeChip(sec, CHIP_SECURITY))
         }
-        append(makeChip(node.net, CHIP_TRANSPORT))
-        if (node.hasEch) append(makeChip("ech", CHIP_SECURITY))
+        // 直连 TCP/RAW 节点（如 odinB / thorB01）标签不再显示 tcp，改按实际传输安全协议显示 TLS / Reality
+        val transportLabel = if (node.net.equals("tcp", true) || node.net.equals("raw", true)) {
+            when {
+                sec.equals("reality", true) -> "Reality"
+                sec.equals("tls", true) -> "TLS"
+                else -> node.net
+            }
+        } else {
+            node.net
+        }
+        append(makeChip(transportLabel, CHIP_TRANSPORT))
+        if (node.hasEch) append(makeChip("ECH", CHIP_SECURITY))
         if (replaced) append(makeChip("已优选", CHIP_PREFERRED, solid = true))
     }
 
@@ -565,8 +467,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateLatencyButtons() {
-        tcpBtn.alpha = if (latencyRunning) 0.45f else 1f
-        realBtn.alpha = if (latencyRunning) 0.45f else 1f
+        playerBar.setLatencyBusy(latencyRunning)
     }
 
     private fun runLatency(kind: Latency.Kind) {
@@ -581,7 +482,7 @@ class MainActivity : Activity() {
         for (n in nodes) Latency.markTesting(kind, n, true)
         refreshList()
         updateLatencyButtons()
-        if (kind == Latency.Kind.REAL) toast("真连接延迟：逐个建立完整连接，请稍候…")
+        toast(if (kind == Latency.Kind.TCP) "测试TCPing中" else "测试真连接延迟中")
         val onEach: (Node) -> Unit = { n ->
             runOnUiThread {
                 latencyViews[n.key]?.let { applyLatency(it, n) }
@@ -629,7 +530,6 @@ class MainActivity : Activity() {
     }
 
     private fun runUpdateFlow() {
-        // 优先走高速直连 CDN，不预先弹窗索要 VPN 权限（仅已授过 VPN 权限时按需借节点）
         openUpdateDialog()
     }
 
@@ -641,9 +541,9 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 「CF优选 / 撤销优选」按钮：
+     * 悬浮栏「CF优选」图标：
      * - 已有优选 → 撤销；
-     * - 尚未优选 → 就地跑一轮普通测试（T2），完成后写入最优 IP 并弹出简洁提示「优选完成」；
+     * - 尚未优选 → 就地跑一轮普通测试（T2），悬浮栏全栏从左到右覆盖填充「正在进行IP优选」；
      * - 测试进行中再点一次 → 中断本轮。
      */
     private fun onCfPill() {
@@ -660,17 +560,30 @@ class MainActivity : Activity() {
             toast("先扫码添加订阅")
             return
         }
+        optHoldActive = false
         val ok = TestFlow.start(
             this, "normal", Pool.default(this),
             onStatus = { },
-            onProgress = { f -> if (!isFinishing && !isDestroyed) cfPill.fraction = f },
+            onProgress = { f -> if (!isFinishing && !isDestroyed) playerBar.showOptProgress(f) },
             onDone = { s ->
                 if (!isFinishing && !isDestroyed) {
                     ui.removeCallbacks(pillTicker)
-                    cfPill.fraction = 0f
-                    chipsKey = ""
                     refreshList()
                     refreshState()
+                    val finishedNormally = !s.stopped && !s.replaced.startsWith("出错")
+                    if (finishedNormally) {
+                        optHoldActive = true
+                        playerBar.showOptProgress(1f)
+                        ui.postDelayed({
+                            optHoldActive = false
+                            if (!isFinishing && !isDestroyed && !TestFlow.running) {
+                                playerBar.hideOptProgress()
+                            }
+                        }, 450L)
+                    } else {
+                        optHoldActive = false
+                        playerBar.hideOptProgress()
+                    }
                     toast(
                         when {
                             s.replaced.startsWith("出错") -> s.replaced
@@ -682,7 +595,7 @@ class MainActivity : Activity() {
             }
         )
         if (ok) {
-            cfPill.fraction = 0f
+            playerBar.showOptProgress(0f)
             ui.removeCallbacks(pillTicker)
             ui.post(pillTicker)
         } else {
@@ -693,16 +606,14 @@ class MainActivity : Activity() {
     private val pillTicker = object : Runnable {
         override fun run() {
             if (!TestFlow.running) return
-            cfPill.fraction = TestFlow.fraction
+            playerBar.showOptProgress(TestFlow.fraction)
             ui.postDelayed(this, 50)
         }
     }
 
-    private fun syncPill(hasOverrides: Boolean) {
-        if (!::cfPill.isInitialized) return
-        cfPill.label = if (hasOverrides) "撤销优选" else "CF优选"
-        cfPill.active = hasOverrides
-        if (!TestFlow.running) cfPill.fraction = 0f
+    private fun syncCfButton(hasOverrides: Boolean) {
+        if (!::playerBar.isInitialized) return
+        playerBar.setCfActive(hasOverrides)
     }
 
     private fun undoPreferred() {
@@ -712,7 +623,6 @@ class MainActivity : Activity() {
             return
         }
         ProxyStore.clearOverrides(this)
-        chipsKey = ""
         refreshList()
         refreshState()
         VpnController.restartIfNodeChanged(this)

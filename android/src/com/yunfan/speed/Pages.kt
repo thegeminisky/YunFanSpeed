@@ -700,6 +700,11 @@ class PrefsActivity : Activity() {
             gravity = Gravity.CENTER
         })
         aboutCard.addView(top)
+        aboutCard.addView(Views.space(this, 8f))
+        aboutCard.addView(Views.hairline(this, Ink.LINE_SOFT))
+        action(aboutCard, "检查更新", actionText = "检查 ›", last = true) {
+            UpdateFlow.start(this, manual = true)
+        }
 
         Ink.insetPadding(outer, Ink.dp(this, 20f), Ink.dp(this, 10f), 0)
         menu.attach(root)
@@ -1127,7 +1132,13 @@ class PrefsActivity : Activity() {
         if (!last) parent.addView(Views.hairline(this, Ink.LINE_SOFT))
     }
 
-    private fun action(parent: LinearLayout, label: String, onClick: () -> Unit) {
+    private fun action(
+        parent: LinearLayout,
+        label: String,
+        actionText: String = "导出 ›",
+        last: Boolean = false,
+        onClick: () -> Unit
+    ) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1138,9 +1149,9 @@ class PrefsActivity : Activity() {
         row.addView(Views.text(this, label, Ink.T_BASE, Ink.INK, Ink.serif), LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         ))
-        row.addView(Views.text(this, "导出 ›", Ink.T_AUX, Ink.SEAL, Ink.serifBold))
+        row.addView(Views.text(this, actionText, Ink.T_AUX, Ink.SEAL, Ink.serifBold))
         parent.addView(row)
-        parent.addView(Views.hairline(this, Ink.LINE_SOFT))
+        if (!last) parent.addView(Views.hairline(this, Ink.LINE_SOFT))
     }
 
     private fun row(label: String, action: String = "修改 ›"): Pair<LinearLayout, TextView> {

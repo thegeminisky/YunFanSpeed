@@ -458,8 +458,8 @@ class FillPill(ctx: Context) : View(ctx) {
 }
 
 /**
- * 首页状态卡右侧「资源更新提醒 / 后台更新进度」双态按钮：
- * - 待更新态：朱砂渐变按钮「！资源更新提示！」；
+ * 首页顶部右侧「资源更新提醒 / 后台更新进度」双态按钮：
+ * - 待更新态：朱砂渐变按钮「⚠️更新提示⚠️」，两侧 ⚠️ emoji 保持低频柔和闪烁；
  * - 后台更新态：带左→右实时进度填充的「更新中 XX%」，随时点击可回到更新弹窗。
  */
 class NoticeButton(ctx: Context) : View(ctx) {
@@ -467,6 +467,8 @@ class NoticeButton(ctx: Context) : View(ctx) {
         set(v) {
             if (field != v) {
                 field = v
+                syncBlink()
+                requestLayout()
                 invalidate()
             }
         }
@@ -480,13 +482,17 @@ class NoticeButton(ctx: Context) : View(ctx) {
             }
         }
 
-    var label: String = "! 资源更新提示 !"
+    var label: String = "⚠️更新提示⚠️"
         set(v) {
             if (field != v) {
                 field = v
+                requestLayout()
                 invalidate()
             }
         }
+
+    private var blinkPhase = 0f
+    private var blinkAnim: ValueAnimator? = null
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -499,17 +505,65 @@ class NoticeButton(ctx: Context) : View(ctx) {
         textAlign = Paint.Align.CENTER
         textSize = Ink.sp(ctx, Ink.T_AUX)
     }
+    private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Ink.serifBold
+        textAlign = Paint.Align.LEFT
+        textSize = Ink.sp(ctx, Ink.T_AUX)
+    }
     private val rect = RectF()
 
     init {
         isClickable = true
         isFocusable = true
-        Ink.elevate(this, 2f, 0x3AB0372B)
+        Ink.elevate(this, 2.5f, 0x44B0372B)
+    }
+
+    private fun shouldBlink(): Boolean =
+        isAttachedToWindow && visibility == View.VISIBLE && !updating
+
+    private fun syncBlink() {
+        if (shouldBlink()) {
+            if (blinkAnim == null) {
+                blinkAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = 1600
+                    repeatCount = ValueAnimator.INFINITE
+                    interpolator = LinearInterpolator()
+                    addUpdateListener {
+                        blinkPhase = it.animatedValue as Float
+                        invalidate()
+                    }
+                    start()
+                }
+            }
+        } else {
+            blinkAnim?.cancel()
+            blinkAnim = null
+            blinkPhase = 0f
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        syncBlink()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        blinkAnim?.cancel()
+        blinkAnim = null
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        syncBlink()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val h = Ink.dp(context, 40f)
-        setMeasuredDimension(resolveSize(Ink.dp(context, 130f), widthMeasureSpec), resolveSize(h, heightMeasureSpec))
+        val sample = if (!updating) "⚠️更新提示⚠️" else label
+        val tw = txtPaint.measureText(sample)
+        val w = maxOf(Ink.dp(context, 118f), (tw + Ink.dp(context, 22f)).toInt())
+        val h = Ink.dp(context, 34f)
+        setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec))
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -525,8 +579,27 @@ class NoticeButton(ctx: Context) : View(ctx) {
             bgPaint.shader = LinearGradient(0f, 0f, w, h, Ink.SEAL_LIGHT, Ink.SEAL, Shader.TileMode.CLAMP)
             canvas.drawRoundRect(rect, r, r, bgPaint)
             bgPaint.shader = null
+
+            val emoji = "⚠️"
+            val core = "更新提示"
+            val ew = emojiPaint.measureText(emoji)
+            val cw = txtPaint.measureText(core)
+            val gap = Ink.dpf(context, 1.5f)
+            val totalW = ew + gap + cw + gap + ew
+            val startX = (w - totalW) / 2f
+
+            // 低频闪烁（约 0.625 Hz 正弦波，透明度在 15% ~ 100% 间平滑起伏）
+            val wave = 0.5f + 0.5f * sin(blinkPhase * Math.PI * 2.0).toFloat()
+            val emojiAlpha = ((0.15f + 0.85f * wave) * 255f).toInt().coerceIn(0, 255)
+
+            emojiPaint.color = Ink.PAPER_CARD
+            emojiPaint.alpha = emojiAlpha
+            canvas.drawText(emoji, startX, by, emojiPaint)
+            canvas.drawText(emoji, startX + ew + gap + cw + gap, by, emojiPaint)
+
             txtPaint.color = Ink.PAPER_CARD
-            canvas.drawText(label, w / 2f, by, txtPaint)
+            txtPaint.alpha = 255
+            canvas.drawText(core, w / 2f, by, txtPaint)
         } else {
             // 后台更新态：浅底 + 实时填充进度，文字按进度边缘逐像素同步反白
             bgPaint.shader = null
@@ -544,6 +617,7 @@ class NoticeButton(ctx: Context) : View(ctx) {
             }
             canvas.drawRoundRect(rect, r, r, strokePaint)
 
+            txtPaint.alpha = 255
             if (edge < w) {
                 canvas.save()
                 canvas.clipRect(edge, 0f, w, h)

@@ -92,6 +92,14 @@ object AppUpdate {
     fun isCheckDue(ctx: Context): Boolean =
         System.currentTimeMillis() - lastCheckTime(ctx) >= CHECK_INTERVAL
 
+    /** 手动触发更新检查时重置 7 天自动检查倒计时。 */
+    fun resetCheckTimer(ctx: Context) {
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(K_LAST_CHECK, System.currentTimeMillis())
+            .apply()
+    }
+
     /** 升级完成后自动清理旧的缓存 update.apk。 */
     fun cleanupStaleApk(ctx: Context) {
         val f = CaptureProvider.updateFile(ctx)
